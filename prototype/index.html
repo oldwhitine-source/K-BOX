@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>见识盒 · 留一点时间给好奇心</title><link rel="stylesheet" href="style.css"></head><body>
+<header><a class="brand" href="./" aria-label="见识盒首页"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Zm0 14L3 9m13 7L29 9M16 16v14"/></svg>见识盒</a><span>留一点时间给好奇心</span></header>
+<main><section class="intro"><h1>今天，开一点眼界。</h1><p>抽一张知识卡，让几分钟多一点收获。</p></section>
+<nav class="filters" aria-label="知识领域"><button class="glass selected" data-category="all" aria-pressed="true">随便看看</button><button class="glass" data-category="mind" aria-pressed="false"><i class="dot mind"></i>生活心理</button><button class="glass" data-category="business" aria-pressed="false"><i class="dot business"></i>商业观察</button><button class="glass" data-category="tech" aria-pressed="false"><i class="dot tech"></i>科技常识</button></nav>
+<div class="stage"><article class="glass card" id="card" aria-live="polite" aria-busy="false"><button id="reveal" class="card-back" aria-label="揭晓这张知识卡"><span class="back-emblem" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 2 29 9v14l-13 7L3 23V9Zm0 14L3 9m13 7L29 9M16 16v14"/></svg></span><span class="back-title">见识盒</span><span class="back-hint">点击卡片，揭晓新知</span></button><div id="front" hidden><div class="meta"><span id="category"></span><span>·</span><span>约 1 分钟</span></div><h2 id="title"></h2><span class="tag glass" id="concept"></span><p class="body" id="body"></p><blockquote id="insight"></blockquote><details id="source"><summary>阅读线索</summary><p id="sourceText"></p><small>原型示例文案，正式发布前将逐条核对来源。</small></details></div></article></div>
+<div class="actions"><button class="glass primary" id="draw">再抽一张<span aria-hidden="true">✧</span></button><p>不必一次懂很多，每次多懂一点。</p><div class="status" id="status" role="status">本轮优先抽取未读卡片</div></div>
+</main><footer>见识盒 · 交互原型 <span>9 张示例卡片</span></footer><script src="app.js"></script></body></html>
+
+

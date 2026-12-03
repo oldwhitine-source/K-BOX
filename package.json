@@ -1,0 +1,12 @@
+{
+  "name": "jianshi-box",
+  "version": "0.1.0",
+  "private": true,
+  "description": "见识盒：碎片化知识卡片、共享投稿与审核发布",
+  "scripts": {
+    "start": "node prototype/server.mjs",
+    "test": "node tools/test-content.mjs",
+    "build": "node tools/build-cloud.mjs"
+  },
+  "engines": { "node": ">=22.13.0" }
+}

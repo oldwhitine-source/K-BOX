@@ -1,0 +1,14 @@
+node_modules/
+content/private/
+*.sqlite*
+*.db
+*.log
+*.tar.gz
+.env
+.env.*
+!.env.example
+cloud/dist/
+cloud/.sites-runtime/
+cloud/outputs/
+.DS_Store
+Thumbs.db

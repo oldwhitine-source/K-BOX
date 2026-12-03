@@ -1,0 +1,200 @@
+[
+  {
+    "id": "seed-1",
+    "cat": "mind",
+    "title": "为什么排队越久，越舍不得走？",
+    "concept": "沉没成本",
+    "body": "已经付出、无法收回的时间或金钱，会让我们更难放弃。但决定是否继续，更值得看的是接下来要付出什么、能得到什么。",
+    "insight": "如果还没有投入这些，我现在还会选择开始吗？",
+    "source": "概念线索：Arkes 与 Blumer（1985），The psychology of sunk cost。",
+    "tags": [],
+    "difficulty": "入门",
+    "example": "",
+    "sources": [
+      {
+        "title": "概念线索：Arkes 与 Blumer（1985），The psychology of sunk cost。",
+        "url": ""
+      }
+    ],
+    "verification": "unverified",
+    "status": "demo",
+    "version": 1,
+    "updatedAt": "2026-12-03T10:01:22.991Z"
+  },
+  {
+    "id": "seed-2",
+    "cat": "mind",
+    "title": "为什么刚认识一个词，就到处都能看见它？",
+    "concept": "频率错觉",
+    "body": "一个概念刚进入你的注意范围，你就更容易发现与它有关的信息。它未必突然变多了，也可能只是你开始留意。注意到几次之后，我们又容易把这些巧合记得更牢。",
+    "insight": "是世界变了，还是我的注意力变了？",
+    "source": "概念线索：选择性注意、频率错觉（frequency illusion）。",
+    "tags": [],
+    "difficulty": "入门",
+    "example": "",
+    "sources": [
+      {
+        "title": "概念线索：选择性注意、频率错觉（frequency illusion）。",
+        "url": ""
+      }
+    ],
+    "verification": "unverified",
+    "status": "demo",
+    "version": 1,
+    "updatedAt": "2026-12-03T10:01:22.992Z"
+  },
+  {
+    "id": "seed-3",
+    "cat": "mind",
+    "title": "为什么只看成功经验，可能学不到成功？",
+    "concept": "幸存者偏差",
+    "body": "当我们只看见留下来的案例，就可能忽略已经失败或退出的案例。例如，只研究成功店铺的装修，无法知道同样装修的店铺中有多少已经关门。",
+    "insight": "我看见的样本之外，还缺了哪些人？",
+    "source": "概念线索：幸存者偏差（survivorship bias）与选择偏差。",
+    "tags": [],
+    "difficulty": "入门",
+    "example": "",
+    "sources": [
+      {
+        "title": "概念线索：幸存者偏差（survivorship bias）与选择偏差。",
+        "url": ""
+      }
+    ],
+    "verification": "unverified",
+    "status": "demo",
+    "version": 1,
+    "updatedAt": "2026-12-03T10:01:22.992Z"
+  },
+  {
+    "id": "seed-4",
+    "cat": "business",
+    "title": "“免费配送”，为什么总差一点才够？",
+    "concept": "门槛与激励",
+    "body": "满额包邮会让人同时考虑商品价格和配送费。有时为了省下运费，我们反而买了原本不需要的东西。判断是否划算，要看整笔支出，而不只是被免掉的那一项。",
+    "insight": "多花的钱，真的换来了我需要的东西吗？",
+    "source": "阅读线索：价格呈现、消费者激励与总支出比较。此卡为解释性例子。",
+    "tags": [],
+    "difficulty": "入门",
+    "example": "",
+    "sources": [
+      {
+        "title": "阅读线索：价格呈现、消费者激励与总支出比较。此卡为解释性例子。",
+        "url": ""
+      }
+    ],
+    "verification": "unverified",
+    "status": "demo",
+    "version": 1,
+    "updatedAt": "2026-12-03T10:01:22.992Z"
+  },
+  {
+    "id": "seed-5",
+    "cat": "business",
+    "title": "选择一个机会时，我们还付出了什么？",
+    "concept": "机会成本",
+    "body": "花一个晚上做项目，就不能同时把这段时间用来做其他事。机会成本，是为了当前选择而放弃的最佳替代选项的价值，并不是所有替代选项价值的总和。",
+    "insight": "如果不做这件事，我最值得做的另一件事是什么？",
+    "source": "概念线索：经济学中的 opportunity cost，可参考入门微观经济学教材。",
+    "tags": [],
+    "difficulty": "入门",
+    "example": "",
+    "sources": [
+      {
+        "title": "概念线索：经济学中的 opportunity cost，可参考入门微观经济学教材。",
+        "url": ""
+      }
+    ],
+    "verification": "unverified",
+    "status": "demo",
+    "version": 1,
+    "updatedAt": "2026-12-03T10:01:22.992Z"
+  },
+  {
+    "id": "seed-6",
+    "cat": "business",
+    "title": "为什么更多选择，有时反而更难决定？",
+    "concept": "选择负担",
+    "body": "当选项很多、差异复杂，而你又没有明确偏好时，比较会消耗更多精力。更多选择并不一定让人更纠结；它的影响取决于任务难度、偏好和情境。",
+    "insight": "先确定最在意的两个条件，再比较选项。",
+    "source": "研究线索：Scheibehenne 等（2010），选择过载的元分析。",
+    "tags": [],
+    "difficulty": "入门",
+    "example": "",
+    "sources": [
+      {
+        "title": "研究线索：Scheibehenne 等（2010），选择过载的元分析。",
+        "url": ""
+      }
+    ],
+    "verification": "unverified",
+    "status": "demo",
+    "version": 1,
+    "updatedAt": "2026-12-03T10:01:22.992Z"
+  },
+  {
+    "id": "seed-7",
+    "cat": "tech",
+    "title": "AI 为什么会一本正经地说错话？",
+    "concept": "生成不等于核实",
+    "body": "语言模型能够根据上下文生成流畅的回答，但流畅并不保证事实正确。遇到信息不足的问题，它仍可能生成看似合理的细节。核对原始来源，可以帮助判断回答是否有依据。",
+    "insight": "听起来很像真的，和有证据支持，是两回事。",
+    "source": "阅读线索：语言模型的幻觉（hallucination）与事实核验。",
+    "tags": [],
+    "difficulty": "入门",
+    "example": "",
+    "sources": [
+      {
+        "title": "阅读线索：语言模型的幻觉（hallucination）与事实核验。",
+        "url": ""
+      }
+    ],
+    "verification": "unverified",
+    "status": "demo",
+    "version": 1,
+    "updatedAt": "2026-12-03T10:01:22.992Z"
+  },
+  {
+    "id": "seed-8",
+    "cat": "tech",
+    "title": "为什么第二次打开网页，常常更快？",
+    "concept": "缓存",
+    "body": "浏览器可以把部分图片、样式等资源暂时保存在本地。再次访问时，如果缓存仍然有效，就不必把所有资源重新下载。缓存是否复用，取决于资源的缓存策略和有效性。",
+    "insight": "缓存像手边的便签：省去重找，但要留意是否过期。",
+    "source": "技术线索：MDN Web Docs，HTTP caching。",
+    "tags": [],
+    "difficulty": "入门",
+    "example": "",
+    "sources": [
+      {
+        "title": "技术线索：MDN Web Docs，HTTP caching。",
+        "url": ""
+      }
+    ],
+    "verification": "unverified",
+    "status": "demo",
+    "version": 1,
+    "updatedAt": "2026-12-03T10:01:22.992Z"
+  },
+  {
+    "id": "seed-9",
+    "cat": "tech",
+    "title": "为什么传照片时，文件可以变小？",
+    "concept": "有损与无损压缩",
+    "body": "无损压缩通过更有效的编码缩小文件，解压后能还原原始数据。有损压缩会舍弃部分信息来换取更小的体积；视觉上可能接近原图，但数据已经发生变化。",
+    "insight": "文件更小，不一定意味着信息完全一样。",
+    "source": "技术线索：无损压缩、JPEG 等有损图像编码。",
+    "tags": [],
+    "difficulty": "入门",
+    "example": "",
+    "sources": [
+      {
+        "title": "技术线索：无损压缩、JPEG 等有损图像编码。",
+        "url": ""
+      }
+    ],
+    "verification": "unverified",
+    "status": "demo",
+    "version": 1,
+    "updatedAt": "2026-12-03T10:01:22.992Z"
+  }
+]

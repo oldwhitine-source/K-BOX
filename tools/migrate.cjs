@@ -1,0 +1,10 @@
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const root=path.join(__dirname,'..'),file=path.join(root,'prototype/app.js'),src=fs.readFileSync(file,'utf8');
+const start=src.indexOf('const cards=['),end=src.indexOf('\n];',start)+3;
+if(start<0)throw Error('Already migrated');
+const cards=vm.runInNewContext(src.slice(start,end).replace('const cards=',''));
+const categories=[{id:'mind',name:'生活心理',accent:'145,121,181'},{id:'business',name:'商业观察',accent:'166,124,60'},{id:'tech',name:'科技常识',accent:'83,142,181'}];
+fs.writeFileSync(path.join(root,'content/categories.json'),JSON.stringify(categories,null,2));
+fs.writeFileSync(path.join(root,'content/cards.json'),JSON.stringify(cards.map(c=>({...c,id:`seed-${c.id}`,tags:[],difficulty:'入门',example:'',sources:[{title:c.source,url:''}],verification:'unverified',status:'demo',version:1,updatedAt:new Date().toISOString()})),null,2));
+fs.writeFileSync(file,src.slice(0,start)+'let cards=[],labels={},accents={};'+src.slice(end).replace(/\nconst labels=.*?;\nconst accents=.*?;/s,''));
+console.log(`Migrated ${cards.length} cards without marking them verified.`);

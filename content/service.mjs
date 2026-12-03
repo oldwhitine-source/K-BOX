@@ -30,14 +30,14 @@ export async function submit(db,input){
  return{ids,count:ids.length,warnings,state:'pending'};
 }
 export async function pending(db){return(await all(db,"SELECT * FROM submissions WHERE state='pending' ORDER BY created_at DESC")).map(r=>({...r,data:JSON.parse(r.data)}));}
-export async function review(db,id,input){
+export async function review(db,id,input,options={}){
  const s=(await all(db,'SELECT * FROM submissions WHERE id=?',id))[0];if(!s||s.state!=='pending')fail('提案不存在或已处理',409);
  if(input.action==='reject'){await db.prepare("UPDATE submissions SET state='rejected' WHERE id=? AND state='pending'").bind(id).run();return{state:'rejected'};}
  if(!['publish','archive'].includes(input.action))fail('不支持的审核操作');
- if(input.action==='publish'&&input.verified!==true)fail('发布前须确认已核对事实与来源');
+ if(input.action==='publish'&&input.verified!==true&&!options.batchChecked)fail('发布前须确认已核对事实与来源');
  const c=validateBatch({cards:[input.card||JSON.parse(s.data)]},await categories(db))[0];if(c.id!==s.target_id||c.baseVersion!==s.base_version)fail('不能修改提案 ID 或基准版本');
  const prior=(await listCards(db,true)).find(x=>x.id===c.id);if((prior?.version??0)!==s.base_version)fail('现有卡片已更新，请重新提交最新版本',409);
- const now=new Date().toISOString(),next={...c,status:input.action==='archive'?'archived':'published',verification:input.action==='publish'?'verified':(prior?.verification||'unverified'),version:s.base_version+1,updatedAt:now};delete next.baseVersion;
+ const now=new Date().toISOString(),next={...c,status:input.action==='archive'?'archived':'published',verification:input.action==='publish'?(options.batchChecked?'unverified':'verified'):(prior?.verification||'unverified'),version:s.base_version+1,updatedAt:now};delete next.baseVersion;
  // Unique revision key makes concurrent approvals of the same version fail atomically.
  const writes=[];
  if(prior)writes.push(db.prepare('INSERT OR IGNORE INTO revisions(id,card_id,version,data,created_at) VALUES (?,?,?,?,?)').bind(crypto.randomUUID(),prior.id,prior.version,JSON.stringify(prior),now));
@@ -45,6 +45,35 @@ export async function review(db,id,input){
  writes.push(db.prepare('INSERT INTO cards(id,data,version) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,version=excluded.version').bind(next.id,JSON.stringify(next),next.version));
  writes.push(db.prepare("UPDATE submissions SET state=? WHERE id=? AND state='pending'").bind(input.action==='publish'?'published':'archived',id));
  try{await db.batch(writes);}catch(e){if(/UNIQUE|constraint/i.test(e.message))fail('并发版本冲突，请刷新后重试',409);throw e;}return next;
+}
+const normalized=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');
+export async function checkedPending(db){
+ const rows=await pending(db),cats=await categories(db),existing=await listCards(db,true);
+ return rows.map(s=>{const issues=[];let c;
+  try{c=validateBatch({cards:[s.data]},cats)[0];}catch(e){issues.push(e.message);}
+  if(c){
+   if(c.id!==s.target_id||c.baseVersion!==s.base_version)issues.push('提案标识与内容不一致');
+   if((existing.find(x=>x.id===c.id)?.version??0)!==s.base_version)issues.push('版本冲突，请重新提交最新版本');
+   const duplicate=x=>normalized(x.title)===normalized(c.title)||normalized(x.concept)===normalized(c.concept);
+   if(existing.some(x=>x.id!==c.id&&duplicate(x)))issues.push('与已有卡片标题或概念重复');
+   if(rows.some(x=>x.id!==s.id&&(x.target_id===s.target_id||duplicate(x.data))))issues.push('与其他待审草稿重复');
+  }
+  return {...s,issues,canPublish:issues.length===0};
+ });
+}
+export async function batchReview(db,input){
+ if(!['publish','reject'].includes(input?.action))fail('批量操作仅支持发布或退回');
+ const ids=input.submissionIds;
+ if(!Array.isArray(ids)||!ids.length||ids.length>50||ids.some(x=>typeof x!=='string'||!x)||new Set(ids).size!==ids.length)fail('请选择 1–50 个不重复的提案');
+ const checked=await checkedPending(db),results=[];
+ for(const id of ids){
+  const s=checked.find(x=>x.id===id);
+  if(!s){results.push({id,state:'skipped',reason:'提案不存在或已处理'});continue;}
+  if(input.action==='publish'&&!s.canPublish){results.push({id,state:'skipped',reason:s.issues.join('；')});continue;}
+  try{await review(db,id,{action:input.action},{batchChecked:true});results.push({id,state:input.action==='publish'?'published':'rejected'});}
+  catch(e){results.push({id,state:'skipped',reason:e instanceof ApiError?e.message:'处理失败，请刷新确认后再操作'});}
+ }
+ return {results,processed:results.filter(x=>x.state!=='skipped').length,skipped:results.filter(x=>x.state==='skipped').length};
 }
 export async function history(db,id){return(await all(db,'SELECT data FROM revisions WHERE card_id=? ORDER BY version DESC',id)).map(r=>JSON.parse(r.data));}
 export async function authorize(request,expected){if(!expected)fail('服务尚未配置口令',503);const supplied=request.headers.get('Authorization')?.replace(/^Bearer /,'')||'';const a=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(supplied))),b=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(expected)));let delta=0;for(let i=0;i<a.length;i++)delta|=a[i]^b[i];if(delta)fail('口令无效',401);}
@@ -56,6 +85,7 @@ export async function api(request,env){
   if(request.method==='GET'&&p==='/api/cards')return json(await listCards(db));
   if(p.startsWith('/api/admin/'))await authorize(request,env.ADMIN_TOKEN);else if(p==='/api/import')await authorize(request,env.IMPORT_TOKEN);else return json({error:'Not found'},404);
   if(request.method==='GET'&&p==='/api/admin/pending')return json(await pending(db));
+  if(request.method==='GET'&&p==='/api/admin/check')return json(await checkedPending(db));
   if(request.method==='GET'&&p==='/api/admin/export')return json({cards:await listCards(db,true),categories:await categories(db)});
   if(request.method==='GET'&&p==='/api/admin/history')return json(await history(db,url.searchParams.get('id')||''));
   if(request.method!=='POST')return json({error:'Method not allowed'},405);
@@ -65,6 +95,7 @@ export async function api(request,env){
   const reader=request.body?.getReader();let size=0,chunks=[];if(!reader)fail('请求内容为空');while(true){const{value,done}=await reader.read();if(done)break;size+=value.length;if(size>262144){await reader.cancel();fail('数据超过 256KB',413);}chunks.push(value);}const bytes=new Uint8Array(size);let at=0;for(const c of chunks){bytes.set(c,at);at+=c.length;}let input;try{input=JSON.parse(new TextDecoder().decode(bytes));}catch{fail('JSON 格式错误');}
   if(p==='/api/import')return json(await submit(db,input),201);
   if(p==='/api/admin/review')return json(await review(db,input.submissionId,input));
+  if(p==='/api/admin/batch-review')return json(await batchReview(db,input));
   if(p==='/api/admin/seed'){await seed(db,env.SEED_CARDS,env.SEED_CATEGORIES);return json({ok:true});}
   return json({error:'Not found'},404);
  }catch(e){return json({error:e instanceof ApiError?e.message:'服务处理失败，请稍后重试'},e.status||500);}

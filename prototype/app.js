@@ -2,7 +2,7 @@
 let cards=[],labels={},accents={};
 let selected='all',current=null,seen=new Set(),busy=false,draws=0,revealed=false;
 const $=id=>document.getElementById(id); let buttons=[];
-function render(card){$('category').textContent=labels[card.cat];for(const k of ['title','concept','body','insight'])$(k).textContent=card[k];$('sourceText').textContent=card.source;$('source').open=false;$('card').style.setProperty('--accent',accents[card.cat]);}
+function render(card){$('category').textContent=labels[card.cat];for(const k of ['title','concept','body','insight'])$(k).textContent=card[k];$('sourceText').textContent=(card.verification==='verified'?'已人工核验':'尚未核验事实')+' · '+(card.sources?.map(s=>s.title+(s.url?' '+s.url:'')).join('；')||card.source||'暂无来源');$('source').open=false;$('card').style.setProperty('--accent',accents[card.cat]);}
 function choose(){const pool=cards.filter(c=>selected==='all'||c.cat===selected);let available=pool.filter(c=>!seen.has(c.id));let reset=false;if(!available.length){pool.forEach(c=>seen.delete(c.id));available=pool.filter(c=>c.id!==current?.id);if(!available.length)available=pool;reset=true;}return{next:available[Math.floor(Math.random()*available.length)],reset};}
 const pause=ms=>new Promise(r=>setTimeout(r,matchMedia('(prefers-reduced-motion: reduce)').matches?0:ms));
 function lock(value){busy=value;buttons.forEach(b=>b.disabled=value||(b.dataset.category!=='all'&&!cards.some(c=>c.cat===b.dataset.category)));$('draw').disabled=value;$('reveal').disabled=value;$('card').setAttribute('aria-busy',String(value));}
@@ -25,4 +25,5 @@ async function initialize(){
  }catch{$('reveal').hidden=true;$('status').textContent='知识库读取失败，请刷新重试';}
 }
 $('draw').addEventListener('click',()=>revealed?draw():reveal());$('reveal').addEventListener('click',reveal);initialize();
+
 

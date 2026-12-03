@@ -51,3 +51,7 @@ cloud/.openai/hosting.json 保留现有网站标识，它不是口令。不要�
 
 已提供 package.json，安装 npm 的环境也可使用 npm start、npm test 和 npm run build。当前环境未检测到 npm，使用上面的 Node 命令即可。
 
+
+## 跨对话整理与投稿
+
+将 [跨对话知识卡片投稿标准](docs/跨对话知识卡片投稿标准.md) 和材料一起上传到新的 GPT 对话。文档包含编辑标准、来源定位、字段限制、接口和可复制提示词。没有 HTTP 写入工具的对话交付 JSON，由用户粘贴到投稿页面。仅提交待审草稿，不自动发布。

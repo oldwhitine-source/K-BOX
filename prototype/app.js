@@ -217,10 +217,10 @@ function backgroundScene(effect) {
   ctx.lineJoin = ctx.lineCap = 'round';
   const rect = $('card').getBoundingClientRect();
   const box = {l: rect.left - page.left, r: rect.right - page.left, t: rect.top - top, b: rect.bottom - top};
-  const accent = `rgb(${$('card').style.getPropertyValue('--accent')})`;
+  const accent = pick(inks.filter(color => color !== lastInk));
   // Keep the white space immediately behind type and translucent buttons clear.
   const masks = Array.from(document.querySelectorAll(
-    'header a, .intro > *, .filters button, #draw, #status'
+    'header a, header label, .intro > *, .filters button, #draw, #status'
   ), node => node.getBoundingClientRect());
   function protectContent() {
     for (const m of masks) ctx.clearRect(m.left - page.left - 7, m.top - top - 7, m.width + 14, m.height + 14);
@@ -230,36 +230,39 @@ function backgroundScene(effect) {
   return {canvas, ctx, box, width, height, accent, protectContent};
 }
 
+// One ink per burst. Only the confetti rotates through the palette.
+const inks = ['#3156ff', '#ff512c', '#7838ed', '#00a780', '#ec3275'];
+const effects = ['ripple', 'ribbon', 'pixel', 'bolt'];
+const pick = list => list[Math.floor(Math.random() * list.length)];
+let lastEffect;
+let lastInk;
+
 function drawRipples({ctx, box, width, height, accent}, time) {
   const {l, r, t, b} = box;
-  for (let i = 0; i < 4; i++) {
-    const p = (time - i * .105) / .68;
+  const unit = Math.min(width / 54, 24);
+  ctx.strokeStyle = accent;
+  // Alternating thick and hairline contours sweep past the viewport edges.
+  const weights = [1.15, .15, .42, 1.5, .16];
+  for (let i = 0; i < weights.length; i++) {
+    const p = (time - i * .077) / .69;
     if (p <= 0 || p >= 1) continue;
-    const reach = 1 - (1 - p) ** 2;
-    const x = l - Math.max(20, l * 1.12) * reach;
-    const y = t - Math.max(26, t * 1.12) * reach;
-    const w = r + Math.max(20, (width - r) * 1.12) * reach - x;
-    const h = b + Math.max(26, (height - b) * 1.12) * reach - y;
+    const k = 1 - (1 - p) ** 2;
+    const dx = Math.max(l, 36) * 1.25 * k;
+    const dy = Math.max(t, 42) * 1.23 * k;
+    const w = r - l + dx + Math.max(width - r, 36) * 1.25 * k;
+    const h = b - t + dy + Math.max(height - b, 42) * 1.23 * k;
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(x, y, w, h, 23 + reach * Math.min(w, h) * .32);
-    else ctx.rect(x, y, w, h);
-    ctx.strokeStyle = i % 2 ? '#56adbd' : accent;
-    ctx.globalAlpha = .09 * (1 - p);
-    ctx.lineWidth = 10;
-    ctx.stroke();
-    ctx.globalAlpha = .64 * (1 - p);
-    ctx.lineWidth = 2.2 - p;
+    if (ctx.roundRect) ctx.roundRect(l - dx, t - dy, w, h, 24 + Math.min(w, h) * k * .42);
+    else ctx.rect(l - dx, t - dy, w, h);
+    ctx.lineWidth = unit * weights[i] * (1.15 - p * .7);
+    ctx.globalAlpha = Math.min(1, p * 14, (1 - p) * 2.4);
     ctx.stroke();
   }
 }
 
-// Sample each edge independently. In narrow gutters, send sparks along
-// the edge as well as outward, instead of losing them offscreen immediately.
 function edgeTrails({box, width, height, accent}, effect) {
-  const colors = [accent, '#5b9fe3', '#50bba8', '#eea347', '#dd7b92', '#9874d6'];
   const {l, r, t, b} = box;
   const trails = [];
-  const bolt = effect === 'bolt';
   for (let side = 0; side < 4; side++) {
     const horizontal = side < 2;
     const sign = side % 2 ? 1 : -1;
@@ -268,81 +271,104 @@ function edgeTrails({box, width, height, accent}, effect) {
     if (gap <= 0) continue;
     const start = horizontal ? l : Math.max(0, t);
     const end = horizontal ? r : Math.min(height, b);
-    const count = bolt ? 4 : Math.min(32, Math.ceil((end - start) / 22));
+    const count = effect === 'bolt' ? 4 : Math.min(30, Math.ceil((end - start) / 21));
     for (let i = 0; i < count; i++) {
-      const u = (i + .2 + Math.random() * .6) / count;
+      const u = (i + .15 + Math.random() * .7) / count;
       const at = start + (end - start) * u;
-      const reach = gap * (.5 + Math.random() * .6);
-      const narrow = bolt && gap < 54;
-      const drift = narrow ? (i % 2 ? 1 : -1) * (58 + Math.random() * 38)
-        : (u - .5) * Math.min(360, gap + 130) + (Math.random() - .5) * 94;
-      const points = [];
-      const steps = bolt ? (narrow ? 5 : 9) : 1;
-      for (let j = 0; j <= steps; j++) {
-        const bend = j > 0 && j < steps;
-        const f = (j + (bend ? Math.random() * 1.4 - .7 : 0)) / steps;
-        const zig = bend ? (Math.random() - .5) * (narrow ? 9 : 44) : 0;
-        const a = edge + sign * (f * (reach + 4) - 4 + (narrow ? zig : 0));
-        const along = at + drift * f + (narrow ? 0 : zig);
-        points.push(horizontal ? [along, a] : [a, along]);
-      }
-      trails.push({points, delay: Math.random() * .16, size: 5 + Math.random() * 5,
-        color: bolt ? [accent, '#508ee4', '#7d77de'][i % 3] : colors[i % colors.length]});
+      const narrow = gap < 54;
+      const drift = narrow ? (i % 2 ? 1 : -1) * (55 + Math.random() * 85)
+        : (u - .5) * Math.min(520, gap * 1.6) + (Math.random() - .5) * 88;
+      const reach = sign * gap * (.68 + Math.random() * .64);
+      const dx = horizontal ? drift : reach;
+      const dy = horizontal ? reach : drift;
+      const size = (narrow ? 8 : width < 540 ? 13 : 19) * (.7 + Math.random() * .75);
+      trails.push({
+        x: horizontal ? at : edge, y: horizontal ? edge : at,
+        dx, dy, size, angle: Math.atan2(dy, dx), delay: Math.random() * .16,
+        color: effect === 'ribbon' ? inks[i % inks.length] : accent,
+        variant: i % 3, direction: i % 2 ? 1 : -1
+      });
     }
   }
   return trails;
 }
 
+function drawBolt(ctx, trail, p) {
+  const {angle, dx, dy, size, direction, variant} = trail;
+  const extend = 1 - (1 - Math.min(1, p * 2.4)) ** 3;
+  const length = Math.hypot(dx, dy);
+  ctx.rotate(angle);
+  ctx.scale(length * extend, direction * Math.min(size * 1.6, length * .25));
+  // Two slashes interlock, leaving a sharp notch and a separate speed line.
+  ctx.translate(.23 * p * p, 0);
+  ctx.beginPath();
+  ctx.moveTo(-.09, -.7);
+  ctx.lineTo(.64, -.38);
+  ctx.lineTo(.49, .32);
+  ctx.lineTo(1, -.25);
+  ctx.lineTo(.27, 1);
+  ctx.lineTo(.42, .12);
+  ctx.lineTo(-.09, .7);
+  ctx.closePath();
+  if (variant !== 1) {
+    ctx.moveTo(.16, -1.1);
+    ctx.lineTo(.88, -.84);
+    ctx.lineTo(.29, -.76);
+  }
+  ctx.fill();
+}
+
 function drawTrails(ctx, trails, effect, time) {
-  for (const {points, delay, color, size} of trails) {
+  for (const trail of trails) {
+    const {x, y, size, dx, dy, delay, angle, color, variant, direction} = trail;
     const p = (time - delay) / .84;
     if (p <= 0 || p >= 1) continue;
-    const reach = 1 - (1 - p) ** 2;
-    const alpha = Math.min(1, p * 9, (1 - p) * 2);
-    if (effect === 'bolt') {
-      ctx.beginPath();
-      ctx.moveTo(...points[0]);
-      const tip = Math.min(points.length - 1, Math.ceil(reach * points.length * 1.3));
-      for (let j = 1; j <= tip; j++) ctx.lineTo(...points[j]);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 8;
-      ctx.globalAlpha = .12 * alpha;
-      ctx.stroke();
-      ctx.lineWidth = 2.4;
-      ctx.globalAlpha = .78 * alpha;
-      ctx.stroke();
-      continue;
-    }
-    const [[x, y], [toX, toY]] = points;
-    const pixel = effect === 'pixel';
+    const k = 1 - (1 - p) ** 2;
     ctx.save();
     ctx.fillStyle = color;
-    ctx.translate(x + (toX - x) * reach, y + (toY - y) * reach);
-    ctx.globalAlpha = .88 * alpha;
-    if (pixel) {
-      ctx.fillRect(-size / 2, -size / 2, size, size);
-      ctx.globalAlpha *= .45;
-      ctx.fillRect(7, -10, size * .55, size * .55);
+    ctx.globalAlpha = Math.min(1, p * 13, (1 - p) * 2.6);
+    ctx.translate(x, y);
+    if (effect === 'bolt') {
+      drawBolt(ctx, trail, p);
+    } else if (effect === 'pixel') {
+      // Snap to a shared grid so the burst reads as blocks, not dots.
+      const grid = size < 10 ? 7 : 12;
+      const snap = value => Math.round(value / grid) * grid;
+      ctx.translate(snap(x + dx * k) - x, snap(y + dy * k) - y);
+      const n = size > 18 ? 2 : 1;
+      ctx.fillRect(0, 0, grid * n, grid * n);
+      if (variant === 0) {
+        ctx.fillRect(-grid, 0, grid, grid);
+        ctx.fillRect(0, -grid, grid, grid);
+        ctx.fillRect(n * grid, 0, grid, grid);
+        ctx.fillRect(0, n * grid, grid, grid);
+      } else if (variant === 1) {
+        ctx.fillRect(-grid * 2, -grid, grid, grid);
+      }
     } else {
-      ctx.rotate(size + p * 7);
-      ctx.fillRect(-size, -2.5, size * 2, 5);
+      ctx.translate(dx * k, dy * k + 45 * p * p);
+      ctx.rotate(angle + direction * (variant * .65 + 4 * p * p));
+      const length = size * (3.4 - 1.6 * p);
+      const depth = size * (.17 + .38 * Math.abs(Math.cos(p * 7 + variant)));
+      ctx.transform(1, 0, -.6, 1, 0, 0);
+      ctx.fillRect(-length / 2, -depth / 2, length, depth);
     }
     ctx.restore();
   }
 }
 
-let lastEffect;
 function playFlipEffect() {
-  const choices = ['ripple', 'ribbon', 'pixel', 'bolt'].filter(name => name !== lastEffect);
-  const effect = choices[Math.floor(Math.random() * choices.length)];
+  const requested = $('preview-effect')?.value;
+  const effect = effects.includes(requested) ? requested : pick(effects.filter(name => name !== lastEffect));
   const scene = backgroundScene(effect);
   if (!scene) return;
   lastEffect = effect;
+  if (effect !== 'ribbon') lastInk = scene.accent;
   const trails = effect === 'ripple' ? null : edgeTrails(scene, effect);
   const start = performance.now();
   function frame(now) {
     if (!scene.canvas.isConnected) return;
-    const time = (now - start) / 1050;
+    const time = (now - start) / 1180;
     if (time >= 1 || reducedMotion.matches) {
       scene.canvas.remove();
       return;

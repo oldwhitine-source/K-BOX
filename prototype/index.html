@@ -1,10 +1,95 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>见识盒 · 留一点时间给好奇心</title><link rel="stylesheet" href="style.css"></head><body>
-<header><a class="brand" href="./" aria-label="见识盒首页"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Zm0 14L3 9m13 7L29 9M16 16v14"/></svg>见识盒</a><span>留一点时间给好奇心</span></header>
-<main><section class="intro"><h1>今天，开一点眼界。</h1><p>抽一张知识卡，让几分钟多一点收获。</p></section>
-<nav class="filters" aria-label="知识领域"><button class="glass selected" data-category="all" aria-pressed="true">随便看看</button><button class="glass" data-category="mind" aria-pressed="false"><i class="dot mind"></i>生活心理</button><button class="glass" data-category="business" aria-pressed="false"><i class="dot business"></i>商业观察</button><button class="glass" data-category="tech" aria-pressed="false"><i class="dot tech"></i>科技常识</button></nav>
-<div class="stage"><article class="glass card" id="card" aria-live="polite" aria-busy="false"><button id="reveal" class="card-back" aria-label="揭晓这张知识卡"><span class="back-emblem" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 2 29 9v14l-13 7L3 23V9Zm0 14L3 9m13 7L29 9M16 16v14"/></svg></span><span class="back-title">见识盒</span><span class="back-hint">点击卡片，揭晓新知</span></button><div id="front" hidden><div class="meta"><span id="category"></span><span>·</span><span>约 1 分钟</span></div><h2 id="title"></h2><span class="tag glass" id="concept"></span><p class="body" id="body"></p><blockquote id="insight"></blockquote><details id="source"><summary>阅读线索</summary><p id="sourceText"></p><small>原型示例文案，正式发布前将逐条核对来源。</small></details></div></article></div>
-<div class="actions"><button class="glass primary" id="draw">再抽一张<span aria-hidden="true">✧</span></button><p>不必一次懂很多，每次多懂一点。</p><div class="status" id="status" role="status">本轮优先抽取未读卡片</div></div>
-</main><footer>见识盒 · 交互原型 <span>9 张示例卡片</span></footer><script src="app.js"></script></body></html>
-
-
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>见识盒 · 抽知识卡</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body class="draw-page">
+  <div id="flip-effect" aria-hidden="true"></div>
+  <header>
+    <a class="brand" href="/" aria-label="见识盒首页">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Zm0 14L3 9m13 7L29 9M16 16v14"/></svg>见识盒
+    </a>
+    <a class="nav-link" href="/my-box">我的盒</a>
+  </header>
+  <main>
+    <section class="intro">
+      <h1>今天，开一点眼界。</h1>
+      <p>抽一张知识卡，让几分钟多一点收获。</p>
+    </section>
+    <nav class="filters" aria-label="知识领域"></nav>
+    <div class="stage">
+      <div id="cast-shadow" aria-hidden="true"></div>
+      <article class="glass card" id="card" aria-busy="true">
+        <div id="card-content" hidden>
+          <div class="card-heading">
+            <div class="meta"><i class="dot"></i><span id="category"></span><span aria-hidden="true">·</span><span id="difficulty"></span></div>
+            <button type="button" class="glass quiet-button" id="edit-card">编辑卡片</button>
+          </div>
+          <div aria-live="polite" aria-atomic="true" class="face">
+            <h2 id="title"></h2>
+            <section id="answer" hidden>
+              <h2 id="concept"></h2>
+              <p class="body" id="body"></p>
+              <p class="card-example" id="example" hidden></p>
+              <blockquote id="insight"></blockquote>
+              <details id="source"><summary>来源与核验</summary><p id="source-text"></p><ul id="source-links"></ul></details>
+            </section>
+          </div>
+          <button type="button" id="flip" aria-controls="title answer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/></svg>
+            <span id="flip-label">翻看答案</span>
+          </button>
+        </div>
+        <p class="card-empty" id="card-empty">正在读取知识库…</p>
+        <div id="glint" aria-hidden="true"></div>
+      </article>
+    </div>
+    <div class="actions">
+      <button type="button" class="glass primary" id="draw" disabled>再抽一张</button>
+      <div class="status" id="status" role="status"></div>
+    </div>
+  </main>
+  <dialog id="card-editor" aria-labelledby="edit-heading">
+    <form id="edit-form">
+      <div class="edit-header">
+        <h2 id="edit-heading">编辑卡片</h2>
+        <button type="button" class="glass quiet-button" id="close-edit">关闭</button>
+      </div>
+      <fieldset id="edit-fields">
+        <label>标题<input id="edit-title" maxlength="120" required></label>
+        <div class="edit-columns">
+          <label>分类<select id="edit-cat" required></select></label>
+          <label>核心概念<input id="edit-concept" maxlength="80" required></label>
+        </div>
+        <label>正文<textarea id="edit-body" rows="5" maxlength="1800" required></textarea></label>
+        <label>例子<textarea id="edit-example" rows="2" maxlength="1000"></textarea></label>
+        <label>启发<textarea id="edit-insight" rows="2" maxlength="300" required></textarea></label>
+        <details id="edit-extra">
+          <summary>来源、标签与难度</summary>
+          <div id="edit-sources"></div>
+          <button type="button" class="glass quiet-button" id="add-source">添加来源</button>
+          <label>标签（用逗号隔开）<input id="edit-tags" maxlength="500"></label>
+          <label>难度<select id="edit-difficulty"><option>入门</option><option>进阶</option></select></label>
+        </details>
+      </fieldset>
+      <label id="edit-access">管理员口令<input id="edit-token" type="password" autocomplete="off" spellcheck="false"></label>
+      <p id="edit-status" role="status"></p>
+      <div class="edit-actions" id="edit-actions">
+        <button type="button" class="text-button" id="start-delete">删除卡片</button>
+        <button type="submit" class="glass primary" id="save-edit">保存修改</button>
+      </div>
+      <section id="delete-confirm" class="delete-confirm" hidden aria-labelledby="delete-description">
+        <p id="delete-description">删除后，所有用户都抽不到这张卡。版本历史会保留。</p>
+        <div class="edit-actions">
+          <button type="button" class="glass quiet-button" id="cancel-delete">取消</button>
+          <button type="button" class="glass quiet-button danger-button" id="confirm-delete">确认删除</button>
+        </div>
+      </section>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -38,13 +38,41 @@ export async function review(db,id,input,options={}){
  const c=validateBatch({cards:[input.card||JSON.parse(s.data)]},await categories(db))[0];if(c.id!==s.target_id||c.baseVersion!==s.base_version)fail('不能修改提案 ID 或基准版本');
  const prior=(await listCards(db,true)).find(x=>x.id===c.id);if((prior?.version??0)!==s.base_version)fail('现有卡片已更新，请重新提交最新版本',409);
  const now=new Date().toISOString(),next={...c,status:input.action==='archive'?'archived':'published',verification:input.action==='publish'?(options.batchChecked?'unverified':'verified'):(prior?.verification||'unverified'),version:s.base_version+1,updatedAt:now};delete next.baseVersion;
+ const closeSubmission=db.prepare("UPDATE submissions SET state=? WHERE id=? AND state='pending'").bind(input.action==='publish'?'published':'archived',id);
+ return saveRevision(db,prior,next,closeSubmission);
+}
+
+async function saveRevision(db, prior, next, closeSubmission) {
  // Unique revision key makes concurrent approvals of the same version fail atomically.
+ const now=next.updatedAt;
  const writes=[];
  if(prior)writes.push(db.prepare('INSERT OR IGNORE INTO revisions(id,card_id,version,data,created_at) VALUES (?,?,?,?,?)').bind(crypto.randomUUID(),prior.id,prior.version,JSON.stringify(prior),now));
  writes.push(db.prepare('INSERT INTO revisions(id,card_id,version,data,created_at) VALUES (?,?,?,?,?)').bind(crypto.randomUUID(),next.id,next.version,JSON.stringify(next),now));
  writes.push(db.prepare('INSERT INTO cards(id,data,version) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,version=excluded.version').bind(next.id,JSON.stringify(next),next.version));
- writes.push(db.prepare("UPDATE submissions SET state=? WHERE id=? AND state='pending'").bind(input.action==='publish'?'published':'archived',id));
+ if(closeSubmission) writes.push(closeSubmission);
  try{await db.batch(writes);}catch(e){if(/UNIQUE|constraint/i.test(e.message))fail('并发版本冲突，请刷新后重试',409);throw e;}return next;
+}
+
+async function manageCard(db, input) {
+  if (!['update','archive'].includes(input?.action)) fail('不支持的卡片操作');
+  const prior = (await listCards(db)).find(card => card.id === input.id);
+  if (!prior || prior.version !== input.baseVersion) fail('卡片已更新或移出抽卡，请刷新页面后重试',409);
+
+  let next = {...prior};
+  if (input.action === 'update') {
+    const editable = ['cat','title','concept','body','example','insight','difficulty','tags','sources'];
+    const fields = Object.fromEntries(editable.filter(key => Object.hasOwn(input.card ?? {}, key)).map(key => [key,input.card[key]]));
+    const [validated] = validateBatch({cards:[{...prior,...fields,baseVersion:prior.version}]}, await categories(db));
+    const changed = editable.some(key => JSON.stringify(validated[key]) !== JSON.stringify(prior[key]));
+    if (!changed) return prior;
+    next = {...prior,...validated,verification:'unverified'};
+    delete next.baseVersion;
+  } else {
+    next.status = 'archived';
+  }
+  next.version = prior.version + 1;
+  next.updatedAt = new Date().toISOString();
+  return saveRevision(db,prior,next);
 }
 const normalized=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');
 export async function checkedPending(db){
@@ -95,6 +123,7 @@ export async function api(request,env){
   const reader=request.body?.getReader();let size=0,chunks=[];if(!reader)fail('请求内容为空');while(true){const{value,done}=await reader.read();if(done)break;size+=value.length;if(size>262144){await reader.cancel();fail('数据超过 256KB',413);}chunks.push(value);}const bytes=new Uint8Array(size);let at=0;for(const c of chunks){bytes.set(c,at);at+=c.length;}let input;try{input=JSON.parse(new TextDecoder().decode(bytes));}catch{fail('JSON 格式错误');}
   if(p==='/api/import')return json(await submit(db,input),201);
   if(p==='/api/admin/review')return json(await review(db,input.submissionId,input));
+  if(p==='/api/admin/card')return json(await manageCard(db,input));
   if(p==='/api/admin/batch-review')return json(await batchReview(db,input));
   if(p==='/api/admin/seed'){await seed(db,env.SEED_CARDS,env.SEED_CATEGORIES);return json({ok:true});}
   return json({error:'Not found'},404);

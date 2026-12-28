@@ -1,29 +1,682 @@
 'use strict';
-let cards=[],labels={},accents={};
-let selected='all',current=null,seen=new Set(),busy=false,draws=0,revealed=false;
-const $=id=>document.getElementById(id); let buttons=[];
-function render(card){$('category').textContent=labels[card.cat];for(const k of ['title','concept','body','insight'])$(k).textContent=card[k];$('sourceText').textContent=(card.verification==='verified'?'已人工核验':'尚未核验事实')+' · '+(card.sources?.map(s=>s.title+(s.url?' '+s.url:'')).join('；')||card.source||'暂无来源');$('source').open=false;$('card').style.setProperty('--accent',accents[card.cat]);}
-function choose(){const pool=cards.filter(c=>selected==='all'||c.cat===selected);let available=pool.filter(c=>!seen.has(c.id));let reset=false;if(!available.length){pool.forEach(c=>seen.delete(c.id));available=pool.filter(c=>c.id!==current?.id);if(!available.length)available=pool;reset=true;}return{next:available[Math.floor(Math.random()*available.length)],reset};}
-const pause=ms=>new Promise(r=>setTimeout(r,matchMedia('(prefers-reduced-motion: reduce)').matches?0:ms));
-function lock(value){busy=value;buttons.forEach(b=>b.disabled=value||(b.dataset.category!=='all'&&!cards.some(c=>c.cat===b.dataset.category)));$('draw').disabled=value;$('reveal').disabled=value;$('card').setAttribute('aria-busy',String(value));}
-function showContent(){render(current);$('reveal').hidden=true;$('front').hidden=false;revealed=true;seen.add(current.id);draws++;$('draw').firstChild.textContent='再抽一张';$('status').textContent=`本次已揭晓 ${draws} 张 · 优先抽取未读卡片`;}
-function prepare(){const{next,reset}=choose();if(!next){$('status').textContent='这个领域暂时没有可展示卡片';return;}current=next;if(draws>0){showContent();if(reset)$('status').textContent='新的一轮，或许会有不同的发现';return;}revealed=false;$('front').hidden=true;$('reveal').hidden=false;$('source').open=false;$('draw').firstChild.textContent='揭晓这张';$('status').textContent='已为你抽好一张 · 点击卡片揭晓';}
-async function draw(){if(busy)return;lock(true);$('card').className='glass card leaving';await pause(170);prepare();$('card').className='glass card entering';await pause(280);lock(false);}
-async function reveal(event){if(busy||revealed)return;const fromBack=document.activeElement===$('reveal');lock(true);await physicalTilt(event);$('card').className='glass card flip-out';await pause(180);showContent();$('card').className='glass card flip-in';await pause(240);lock(false);if(fromBack)$('draw').focus({preventScroll:true});}
-let tiltAnimation;
-async function physicalTilt(event){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const el=$('card'),rect=el.getBoundingClientRect();const pointer=event?.detail>0&&event.target&&el.contains(event.target);const x=pointer?Math.max(-1,Math.min(1,(event.clientX-rect.left)/rect.width*2-1)):0;const y=pointer?Math.max(-1,Math.min(1,(event.clientY-rect.top)/rect.height*2-1)):0;tiltAnimation?.cancel();el.classList.remove('entering','flip-in');tiltAnimation=el.animate([{transform:'rotateX(0) rotateY(0) scale(1)'},{transform:`rotateX(${-y*4}deg) rotateY(${x*5}deg) scale(.994)`,offset:.3},{transform:`rotateX(${y*.7}deg) rotateY(${-x*.9}deg) scale(1)`,offset:.72},{transform:'rotateX(0) rotateY(0) scale(1)'}],{duration:360,easing:'cubic-bezier(.2,.7,.25,1)'});await tiltAnimation.finished.catch(()=>{});}
-$('card').addEventListener('click',event=>{if(!busy&&revealed&&!event.target.closest('button,a,summary,details')&&!window.getSelection().toString())physicalTilt(event);});
 
-async function initialize(){
- lock(true);$('status').textContent='正在读取知识库…';
- try{const responses=await Promise.all([fetch('/api/cards'),fetch('/api/categories')]);if(responses.some(r=>!r.ok))throw Error('load');const[data,categories]=await Promise.all(responses.map(r=>r.json()));cards=data;
- const nav=document.querySelector('.filters');nav.replaceChildren();for(const cat of [{id:'all',name:'随便看看'},...categories]){labels[cat.id]=cat.name;accents[cat.id]=cat.accent;const b=document.createElement('button');b.className='glass'+(cat.id==='all'?' selected':'');b.dataset.category=cat.id;b.setAttribute('aria-pressed',String(cat.id==='all'));if(cat.accent){const dot=document.createElement('i');dot.className='dot';dot.style.background=`rgb(${cat.accent})`;b.append(dot);}b.append(document.createTextNode(cat.name));nav.append(b);}buttons=[...nav.querySelectorAll('button')];
- buttons.forEach(b=>b.addEventListener('click',()=>{if(busy||selected===b.dataset.category)return;selected=b.dataset.category;buttons.forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b));});draw();}));
- document.querySelector('footer span').textContent=`${cards.length} 张卡片 · ${cards.filter(c=>c.status==='demo').length} 张演示内容`;
- if(!cards.length){$('front').hidden=true;$('reveal').hidden=true;$('status').textContent='知识库暂时没有已发布卡片';return;}
- prepare();lock(false);buttons.filter(b=>b.dataset.category!=='all'&&!cards.some(c=>c.cat===b.dataset.category)).forEach(b=>b.disabled=true);
- }catch{$('reveal').hidden=true;$('status').textContent='知识库读取失败，请刷新重试';}
+const $ = id => document.getElementById(id);
+const editor = $('card-editor');
+const editForm = $('edit-form');
+const editFields = ['cat', 'title', 'concept', 'body', 'example', 'insight', 'difficulty'];
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const seen = new Set();
+let cards = [];
+let categories = [];
+let selected = 'all';
+let current = null;
+let busy = false;
+let saving = false;
+const readCards = new Set();
+let showingAnswer = false;
+let adminToken = '';
+
+function render(card) {
+  const category = categories.find(item => item.id === card.cat);
+  $('category').textContent = category?.name || card.cat;
+  for (const key of ['title', 'concept', 'body', 'example', 'insight', 'difficulty']) {
+    $(key).textContent = card[key] || '';
+  }
+  $('example').hidden = !card.example;
+  $('source-text').textContent = card.verification === 'verified' ? '已人工核验' : '尚未核验事实';
+  $('source-links').replaceChildren();
+  for (const source of card.sources || []) {
+    const item = document.createElement('li');
+    item.textContent = source.title;
+    if (/^https?:\/\//i.test(source.url || '')) {
+      const link = document.createElement('a');
+      link.href = source.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = source.title;
+      item.replaceChildren(link);
+    }
+    $('source-links').append(item);
+  }
+  $('source').open = false;
+  $('card').style.setProperty('--accent', category?.accent || '145, 121, 181');
 }
-$('draw').addEventListener('click',()=>revealed?draw():reveal());$('reveal').addEventListener('click',reveal);initialize();
 
+function updateControls() {
+  const available = new Set(cards.map(card => card.cat));
+  for (const button of document.querySelectorAll('.filters button')) {
+    const category = button.dataset.category;
+    button.disabled = busy || (category !== 'all' && !available.has(category));
+    button.classList.toggle('selected', category === selected);
+    button.setAttribute('aria-pressed', String(category === selected));
+  }
+  $('draw').disabled = busy || !current;
+  $('edit-card').disabled = busy || !current;
+  $('flip').setAttribute('aria-disabled', String(busy || !current));
+  $('card').setAttribute('aria-busy', String(busy));
+}
 
+function showFace(answer) {
+  showingAnswer = answer;
+  $('card').classList.toggle('answer-side', answer);
+  $('title').hidden = answer;
+  $('answer').hidden = !answer;
+  $('flip-label').textContent = answer ? '回看问题' : '翻看答案';
+  if (answer) readCards.add(current.id);
+  $('status').textContent = readCards.size ? `本次已读 ${readCards.size} 张` : '';
+}
+
+function prepare() {
+  let pool = cards.filter(card => selected === 'all' || card.cat === selected);
+  if (!pool.length && cards.length) {
+    selected = 'all';
+    pool = cards;
+  }
+  let available = pool.filter(card => !seen.has(card.id));
+  if (!available.length) {
+    pool.forEach(card => seen.delete(card.id));
+    available = pool.filter(card => card.id !== current?.id);
+    if (!available.length) available = pool;
+  }
+  current = available[Math.floor(Math.random() * available.length)] || null;
+  if (!current) {
+    $('card-content').hidden = true;
+    $('card').classList.remove('answer-side');
+    $('card-empty').hidden = false;
+    $('card-empty').textContent = '知识库暂时没有可抽取的卡片。';
+    return;
+  }
+  seen.add(current.id);
+  showFace(false);
+  render(current);
+  $('card-empty').hidden = true;
+  $('card-content').hidden = false;
+}
+
+const pause = ms => new Promise(resolve => setTimeout(resolve, reducedMotion.matches ? 0 : ms));
+
+async function draw() {
+  if (busy || editor.open) return;
+  $('flip-effect').replaceChildren();
+  busy = true;
+  updateControls();
+  $('card').classList.remove('entering');
+  $('card').classList.add('leaving');
+  await pause(170);
+  prepare();
+  $('card').classList.replace('leaving', 'entering');
+  keepCardInView();
+  await pause(280);
+  busy = false;
+  updateControls();
+}
+
+function keepCardInView() {
+  const stage = $('card').parentElement;
+  if (stage.getBoundingClientRect().top < 0) stage.scrollIntoView({block: 'start'});
+}
+
+function flipMotion(event, rect, direction = 0) {
+  const point = (value, start, size) => Math.max(-1, Math.min(1, 2 * (value - start) / size - 1));
+  let x = direction || (event.detail ? point(event.clientX, rect.left, rect.width) : 0);
+  let y = !direction && event.detail ? point(event.clientY, rect.top, rect.height) : 0;
+  const leverage = Math.min(1, Math.hypot(x, y));
+  if (leverage < .15) {
+    x = showingAnswer ? -1 : 1;
+    y = 0;
+  }
+  // Rotate around the closest edge's axis. The other coordinate twists the
+  // axis in screen space, so both halves meet along the same diagonal.
+  const sideways = Math.abs(x) >= Math.abs(y);
+  const sign = sideways ? Math.sign(x) : -Math.sign(y);
+  const roll = (sideways ? 1 : -1) * x * y * 19;
+  const axis = sideways ? 'Y' : 'X';
+  const slide = sideways ? x * 9 : x * 3;
+  const rise = 9 + leverage * 6 - y * 4;
+  const duration = 560 - leverage * 95;
+
+  function pose(angle, lift, scale, adjustY = 0, stretch = 1) {
+    const dx = slide * lift;
+    const dy = adjustY - rise * lift;
+    return `translate3d(${dx}px, ${dy}px, ${lift * 36}px)
+      rotateZ(${roll * lift}deg) rotate${axis}(${sign * angle}deg) scale(${scale}, ${scale * stretch})`;
+  }
+  return {pose, duration, sideways, x, y};
+}
+
+async function turnOver(card, event, drag) {
+  const start = drag?.rect || card.getBoundingClientRect();
+  const motion = flipMotion(event, start, drag?.direction);
+  const {pose, sideways, x, y} = motion;
+  // Continue from the actual finger position, skipping the tap's press phase.
+  const exit = drag ? Math.max(55, 205 * (1 - drag.progress) - 55 * drag.speed) : motion.duration * .45;
+  const duration = exit + motion.duration * .55;
+  const shadow = $('cast-shadow');
+  const glint = $('glint');
+  const distance = Math.max(1550, start.height * 2.2);
+  const stage = card.parentElement;
+  stage.style.perspective = distance + 'px';
+  glint.style.setProperty('--light-angle', Math.atan2(y, x) + Math.PI / 2 + 'rad');
+  const shadowMotion = shadow.animate([
+    {opacity: 0, transform: 'translateY(0) scale(1)'},
+    {opacity: .85, transform: `translate(${-x * 12}px, 19px) scale(${sideways ? '.48,.88' : '.9,.42'})`, offset: exit / duration},
+    {opacity: 0, transform: 'translateY(0) scale(1)'}
+  ], {duration, easing: 'ease-in-out'});
+  const sheen = glint.animate([
+    {opacity: drag?.light || 0}, {opacity: .85, offset: exit / duration}, {opacity: .52, offset: (exit + 42) / duration}, {opacity: 0}
+  ], {duration});
+  try {
+    const outgoing = drag ? [
+      {transform: drag.transform, easing: 'cubic-bezier(.3,.15,.7,.55)'}
+    ] : [
+      {transform: pose(0, 0, 1), easing: 'ease-out'},
+      {transform: pose(3, -.13, .992), offset: .26, easing: 'cubic-bezier(.45,0,.78,.55)'}
+    ];
+    outgoing.push({transform: pose(89.7, 1, .91)});
+    await card.animate(outgoing, {duration: exit}).finished.catch(() => {});
+
+    showFace(!showingAnswer);
+    keepCardInView();
+    const end = card.getBoundingClientRect();
+    // A long answer can change the height and scroll position. Keep the
+    // incoming edge aligned with the outgoing one before settling.
+    const delta = start.top + start.height / 2 - end.top - end.height / 2;
+    const stretch = sideways ? start.height / end.height : 1;
+    stage.style.perspective = Math.max(distance, end.height * 2.2) + 'px';
+    await card.animate([
+      {transform: pose(-89.7, 1, .91, delta, stretch), easing: 'cubic-bezier(.22,.56,.48,1)'},
+      {transform: pose(1.6, -.04, 1.002), offset: .71, easing: 'ease-in-out'},
+      {transform: pose(-.42, .025, 1), offset: .88, easing: 'ease-out'},
+      {transform: pose(0, 0, 1)}
+    ], {duration: motion.duration * .55}).finished.catch(() => {});
+  } finally {
+    shadowMotion.cancel();
+    sheen.cancel();
+    stage.style.removeProperty('perspective');
+  }
+}
+
+// Draw in page coordinates so scrolling moves the burst and card together.
+// Size the bitmap only for the visible part of the page, even on long answers.
+function backgroundScene(effect) {
+  const layer = $('flip-effect');
+  const page = layer.getBoundingClientRect();
+  const top = Math.max(0, page.top);
+  const width = page.width;
+  const height = Math.min(innerHeight, page.bottom) - top;
+  if (height <= 0 || !width) return;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(3000000 / (width * height)));
+  canvas.width = Math.ceil(width * ratio);
+  canvas.height = Math.ceil(height * ratio);
+  canvas.className = effect;
+  canvas.style.cssText = `width:${width}px;height:${height}px;top:${top - page.top}px`;
+  ctx.scale(ratio, ratio);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  const rect = $('card').getBoundingClientRect();
+  const box = {l: rect.left - page.left, r: rect.right - page.left, t: rect.top - top, b: rect.bottom - top};
+  const accent = `rgb(${$('card').style.getPropertyValue('--accent')})`;
+  // Keep the white space immediately behind type and translucent buttons clear.
+  const masks = Array.from(document.querySelectorAll(
+    'header a, .intro > *, .filters button, #draw, #status'
+  ), node => node.getBoundingClientRect());
+  function protectContent() {
+    for (const m of masks) ctx.clearRect(m.left - page.left - 7, m.top - top - 7, m.width + 14, m.height + 14);
+    ctx.clearRect(box.l, box.t, rect.width, rect.height);
+  }
+  layer.replaceChildren(canvas);
+  return {canvas, ctx, box, width, height, accent, protectContent};
+}
+
+function drawRipples({ctx, box, width, height, accent}, time) {
+  const {l, r, t, b} = box;
+  for (let i = 0; i < 4; i++) {
+    const p = (time - i * .105) / .68;
+    if (p <= 0 || p >= 1) continue;
+    const reach = 1 - (1 - p) ** 2;
+    const x = l - Math.max(20, l * 1.12) * reach;
+    const y = t - Math.max(26, t * 1.12) * reach;
+    const w = r + Math.max(20, (width - r) * 1.12) * reach - x;
+    const h = b + Math.max(26, (height - b) * 1.12) * reach - y;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, 23 + reach * Math.min(w, h) * .32);
+    else ctx.rect(x, y, w, h);
+    ctx.strokeStyle = i % 2 ? '#56adbd' : accent;
+    ctx.globalAlpha = .09 * (1 - p);
+    ctx.lineWidth = 10;
+    ctx.stroke();
+    ctx.globalAlpha = .64 * (1 - p);
+    ctx.lineWidth = 2.2 - p;
+    ctx.stroke();
+  }
+}
+
+// Sample each edge independently. In narrow gutters, send sparks along
+// the edge as well as outward, instead of losing them offscreen immediately.
+function edgeTrails({box, width, height, accent}, effect) {
+  const colors = [accent, '#5b9fe3', '#50bba8', '#eea347', '#dd7b92', '#9874d6'];
+  const {l, r, t, b} = box;
+  const trails = [];
+  const bolt = effect === 'bolt';
+  for (let side = 0; side < 4; side++) {
+    const horizontal = side < 2;
+    const sign = side % 2 ? 1 : -1;
+    const edge = [t, b, l, r][side];
+    const gap = sign > 0 ? (horizontal ? height : width) - edge : edge;
+    if (gap <= 0) continue;
+    const start = horizontal ? l : Math.max(0, t);
+    const end = horizontal ? r : Math.min(height, b);
+    const count = bolt ? 4 : Math.min(32, Math.ceil((end - start) / 22));
+    for (let i = 0; i < count; i++) {
+      const u = (i + .2 + Math.random() * .6) / count;
+      const at = start + (end - start) * u;
+      const reach = gap * (.5 + Math.random() * .6);
+      const narrow = bolt && gap < 54;
+      const drift = narrow ? (i % 2 ? 1 : -1) * (58 + Math.random() * 38)
+        : (u - .5) * Math.min(360, gap + 130) + (Math.random() - .5) * 94;
+      const points = [];
+      const steps = bolt ? (narrow ? 5 : 9) : 1;
+      for (let j = 0; j <= steps; j++) {
+        const bend = j > 0 && j < steps;
+        const f = (j + (bend ? Math.random() * 1.4 - .7 : 0)) / steps;
+        const zig = bend ? (Math.random() - .5) * (narrow ? 9 : 44) : 0;
+        const a = edge + sign * (f * (reach + 4) - 4 + (narrow ? zig : 0));
+        const along = at + drift * f + (narrow ? 0 : zig);
+        points.push(horizontal ? [along, a] : [a, along]);
+      }
+      trails.push({points, delay: Math.random() * .16, size: 5 + Math.random() * 5,
+        color: bolt ? [accent, '#508ee4', '#7d77de'][i % 3] : colors[i % colors.length]});
+    }
+  }
+  return trails;
+}
+
+function drawTrails(ctx, trails, effect, time) {
+  for (const {points, delay, color, size} of trails) {
+    const p = (time - delay) / .84;
+    if (p <= 0 || p >= 1) continue;
+    const reach = 1 - (1 - p) ** 2;
+    const alpha = Math.min(1, p * 9, (1 - p) * 2);
+    if (effect === 'bolt') {
+      ctx.beginPath();
+      ctx.moveTo(...points[0]);
+      const tip = Math.min(points.length - 1, Math.ceil(reach * points.length * 1.3));
+      for (let j = 1; j <= tip; j++) ctx.lineTo(...points[j]);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 8;
+      ctx.globalAlpha = .12 * alpha;
+      ctx.stroke();
+      ctx.lineWidth = 2.4;
+      ctx.globalAlpha = .78 * alpha;
+      ctx.stroke();
+      continue;
+    }
+    const [[x, y], [toX, toY]] = points;
+    const pixel = effect === 'pixel';
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.translate(x + (toX - x) * reach, y + (toY - y) * reach);
+    ctx.globalAlpha = .88 * alpha;
+    if (pixel) {
+      ctx.fillRect(-size / 2, -size / 2, size, size);
+      ctx.globalAlpha *= .45;
+      ctx.fillRect(7, -10, size * .55, size * .55);
+    } else {
+      ctx.rotate(size + p * 7);
+      ctx.fillRect(-size, -2.5, size * 2, 5);
+    }
+    ctx.restore();
+  }
+}
+
+let lastEffect;
+function playFlipEffect() {
+  const choices = ['ripple', 'ribbon', 'pixel', 'bolt'].filter(name => name !== lastEffect);
+  const effect = choices[Math.floor(Math.random() * choices.length)];
+  const scene = backgroundScene(effect);
+  if (!scene) return;
+  lastEffect = effect;
+  const trails = effect === 'ripple' ? null : edgeTrails(scene, effect);
+  const start = performance.now();
+  function frame(now) {
+    if (!scene.canvas.isConnected) return;
+    const time = (now - start) / 1050;
+    if (time >= 1 || reducedMotion.matches) {
+      scene.canvas.remove();
+      return;
+    }
+    scene.ctx.clearRect(0, 0, scene.width, scene.height);
+    if (trails) drawTrails(scene.ctx, trails, effect, time);
+    else drawRipples(scene, time);
+    scene.protectContent();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+window.addEventListener('resize', () => $('flip-effect').replaceChildren());
+
+async function flipCard(event, drag) {
+  if ((busy && !drag) || !current || editor.open) return;
+  const card = $('card');
+  $('flip-effect').replaceChildren();
+  busy = true;
+  updateControls();
+  card.classList.remove('entering');
+  try {
+    if (reducedMotion.matches || typeof card.animate !== 'function') {
+      showFace(!showingAnswer);
+      keepCardInView();
+    } else {
+      await turnOver(card, event, drag);
+      if (!reducedMotion.matches) playFlipEffect();
+    }
+  } finally {
+    busy = false;
+    updateControls();
+  }
+}
+
+function enableSwipe(card) {
+  let drag;
+  let suppressClick = false;
+  const glint = $('glint');
+
+  // Only use recent movement. A pause before release cancels a flick.
+  function sample(event) {
+    const point = {x: event.clientX, time: event.timeStamp};
+    const samples = drag.samples;
+    samples.push(point);
+    while (samples.length > 2 && point.time - samples[0].time > 100) samples.shift();
+    return (point.x - samples[0].x) / Math.max(12, point.time - samples[0].time);
+  }
+
+  function move(event) {
+    if (event.pointerId !== drag?.id) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.rect) {
+      if (Math.hypot(dx, dy) < 8) return;
+      suppressClick = true;
+      if (Math.abs(dx) < Math.abs(dy) * 1.2 || busy || editor.open || window.getSelection()?.toString()) {
+        drag = null;
+        return;
+      }
+      card.setPointerCapture(event.pointerId);
+      busy = true;
+      updateControls();
+      $('flip-effect').replaceChildren();
+      card.classList.remove('entering');
+      drag.rect = card.getBoundingClientRect();
+      card.parentElement.style.perspective = Math.max(1550, drag.rect.height * 2.2) + 'px';
+    }
+    sample(event);
+    drag.direction = Math.sign(dx) || 1;
+    if (reducedMotion.matches || !card.animate) return;
+    const progress = Math.min(.9, Math.abs(dx) / (drag.rect.width * .76));
+    const {pose} = flipMotion(event, drag.rect, drag.direction);
+    drag.progress = progress;
+    drag.transform = pose(progress * 89.7, progress, 1 - progress * .09);
+    drag.light = progress * .8;
+    card.style.transform = drag.transform;
+    glint.style.setProperty('--light-angle', drag.direction * 90 + 'deg');
+    glint.style.opacity = drag.light;
+  }
+
+  async function finish(event, cancelled = false) {
+    if (!drag || (event && event.pointerId !== drag.id)) return;
+    const state = drag;
+    const dx = cancelled ? 0 : event.clientX - state.x;
+    const speed = cancelled ? 0 : sample(event) * Math.sign(dx);
+    drag = null;
+    if (cancelled) suppressClick = true;
+    if (!state.rect) {
+      if (cancelled || state.button) return;
+      // A browser may omit click immediately after a flick. Handle short
+      // touch taps here and consume any follow-up click exactly once.
+      suppressClick = true;
+      if (Math.hypot(dx, event.clientY - state.y) < 8 &&
+          event.timeStamp - state.samples[0].time < 500 && !window.getSelection()?.toString()) {
+        return flipCard({detail: 1, clientX: event.clientX, clientY: event.clientY});
+      }
+      return;
+    }
+    card.style.removeProperty('transform');
+    card.parentElement.style.removeProperty('perspective');
+    glint.style.removeProperty('opacity');
+    const far = Math.abs(dx) >= state.rect.width * .28;
+    const flick = Math.abs(dx) >= 18 && speed >= .5;
+    if (!cancelled && speed > -.45 && (far || flick)) {
+      state.speed = Math.max(0, Math.min(speed, 1.5));
+      state.direction = Math.sign(dx);
+      return flipCard(event, state);
+    }
+    // Snap back without changing the visible face or marking the card read.
+    try {
+      if (state.transform && !reducedMotion.matches) {
+        const {pose} = flipMotion(event, state.rect, state.direction);
+        glint.animate([{opacity: state.light}, {opacity: 0}], {duration: 150});
+        await card.animate([
+          {transform: state.transform, easing: 'ease-out'},
+          {transform: pose(-1.2, 0, 1), offset: .75, easing: 'ease-in-out'},
+          {transform: pose(0, 0, 1)}
+        ], {duration: 220}).finished.catch(() => {});
+      }
+    } finally {
+      busy = false;
+      updateControls();
+    }
+  }
+
+  card.addEventListener('pointerdown', event => {
+    if (!event.isPrimary) return;
+    suppressClick = false;
+    if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
+    if (!current || busy || editor.open || event.target.closest('button:not(#flip),a,details')) return;
+    drag = {
+      id: event.pointerId, x: event.clientX, y: event.clientY,
+      button: event.target.closest('#flip'), samples: [], progress: 0
+    };
+    sample(event);
+  });
+  card.addEventListener('pointermove', move);
+  card.addEventListener('pointerup', event => finish(event));
+  card.addEventListener('pointercancel', event => finish(event, true));
+  card.addEventListener('lostpointercapture', event => {
+    if (event.target === card) void finish(event, true);
+  });
+  window.addEventListener('pointerdown', event => {
+    if (!event.isPrimary && drag) void finish(null, true);
+  }, true);
+  window.addEventListener('blur', () => finish(null, true));
+  // Mobile browsers can still synthesize a click after pointerup.
+  card.addEventListener('click', event => {
+    if (!suppressClick || !event.detail) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+}
+
+function createSourceRow({title = '', url = ''} = {}) {
+  const row = document.createElement('div');
+  row.className = 'source-row';
+  const titleInput = document.createElement('input');
+  titleInput.value = title;
+  titleInput.placeholder = '来源名称';
+  titleInput.setAttribute('aria-label', '来源名称');
+  titleInput.maxLength = 500;
+  const urlInput = document.createElement('input');
+  urlInput.value = url;
+  urlInput.placeholder = '网址（可选）';
+  urlInput.setAttribute('aria-label', '来源网址');
+  urlInput.inputMode = 'url';
+  urlInput.maxLength = 2000;
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'text-button';
+  remove.textContent = '移除';
+  remove.setAttribute('aria-label', '移除这条来源');
+  remove.onclick = () => {
+    row.remove();
+    $('add-source').disabled = false;
+    $('add-source').focus();
+  };
+  row.append(titleInput, urlInput, remove);
+  $('edit-sources').append(row);
+  $('add-source').disabled = $('edit-sources').children.length >= 10;
+  return titleInput;
+}
+
+function confirmRemoval(value) {
+  $('edit-fields').hidden = value;
+  $('edit-actions').hidden = value;
+  $('delete-confirm').hidden = !value;
+  if (editor.open) $(value ? 'cancel-delete' : 'start-delete').focus();
+}
+
+function openEditor() {
+  if (busy || !current) return;
+  $('flip-effect').replaceChildren();
+  confirmRemoval(false);
+  for (const key of editFields) $('edit-' + key).value = current[key] || '';
+  $('edit-tags').value = (current.tags || []).join('，');
+  $('edit-sources').replaceChildren();
+  $('add-source').disabled = false;
+  for (const source of current.sources || []) createSourceRow(source);
+  $('edit-extra').open = false;
+  $('edit-access').hidden = Boolean(adminToken);
+  $('edit-token').value = '';
+  $('edit-status').textContent = '';
+  editor.showModal();
+  $('edit-title').focus();
+}
+
+async function changeCard(action) {
+  if (saving || !editor.open || !current) return;
+  const token = adminToken || $('edit-token').value.trim();
+  if (!token) {
+    $('edit-status').textContent = '请输入管理员口令。';
+    $('edit-token').focus();
+    return;
+  }
+  const payload = {action, id: current.id, baseVersion: current.version};
+  if (action === 'update') {
+    payload.card = Object.fromEntries(editFields.map(key => [key, $('edit-' + key).value.trim()]));
+    const tags = $('edit-tags').value;
+    payload.card.tags = tags === (current.tags || []).join('，')
+      ? current.tags || [] : tags.split(/[,，]/).map(tag => tag.trim()).filter(Boolean);
+    payload.card.sources = Array.from($('edit-sources').children, row => ({
+      title: row.children[0].value.trim(), url: row.children[1].value.trim()
+    })).filter(source => source.title || source.url);
+    if (!payload.card.sources.length || payload.card.sources.some(source => !source.title)) {
+      $('edit-extra').open = true;
+      $('edit-status').textContent = '请至少填写一条来源名称。';
+      $('edit-sources').querySelector('input:not([disabled])')?.focus();
+      return;
+    }
+  }
+  saving = true;
+  $('edit-fields').disabled = true;
+  $('edit-status').textContent = action === 'archive' ? '正在删除…' : '正在保存…';
+  const controls = ['close-edit', 'start-delete', 'cancel-delete', 'confirm-delete', 'save-edit', 'edit-token'];
+  controls.forEach(id => { $(id).disabled = true; });
+  try {
+    const response = await fetch('/api/admin/card', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token},
+      body: JSON.stringify(payload)
+    });
+    const saved = await response.json();
+    if (!response.ok) {
+      if (response.status === 401) {
+        adminToken = '';
+        $('edit-access').hidden = false;
+        $('edit-token').value = '';
+      }
+      $('edit-status').textContent = saved.error || '操作未完成，请重试。';
+      return;
+    }
+    adminToken = token;
+    if (action === 'archive') {
+      cards = cards.filter(card => card.id !== saved.id);
+      seen.delete(saved.id);
+      prepare();
+    } else {
+      cards = cards.map(card => card.id === saved.id ? saved : card);
+      current = saved;
+      if (selected !== 'all') selected = saved.cat;
+      render(saved);
+    }
+    editor.close();
+    updateControls();
+    $('status').textContent = action === 'archive' ? '已从抽卡中移除' : '卡片已保存';
+    if (action === 'archive' && current) $('draw').focus();
+  } catch {
+    $('edit-status').textContent = '连接中断，请刷新确认结果后再操作。';
+  } finally {
+    saving = false;
+    $('edit-fields').disabled = false;
+    controls.forEach(id => { $(id).disabled = false; });
+    if (!$('edit-access').hidden && !$('edit-token').value) $('edit-token').focus();
+  }
+}
+
+async function initialize() {
+  busy = true;
+  updateControls();
+  try {
+    const responses = await Promise.all([fetch('/api/cards'), fetch('/api/categories')]);
+    if (responses.some(response => !response.ok)) throw new Error('读取失败');
+    [cards, categories] = await Promise.all(responses.map(response => response.json()));
+    const nav = document.querySelector('.filters');
+    for (const category of [{id: 'all', name: '随便看看'}, ...categories]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'glass';
+      button.dataset.category = category.id;
+      if (category.accent) {
+        const dot = document.createElement('i');
+        dot.className = 'dot';
+        dot.style.background = `rgb(${category.accent})`;
+        button.append(dot);
+      }
+      button.append(category.name);
+      button.onclick = () => {
+        if (busy || selected === category.id) return;
+        selected = category.id;
+        void draw();
+      };
+      nav.append(button);
+    }
+    $('edit-cat').replaceChildren(...categories.map(category => new Option(category.name, category.id)));
+    prepare();
+  } catch {
+    $('card-empty').textContent = '知识库读取失败，请刷新重试。';
+  } finally {
+    busy = false;
+    updateControls();
+  }
+}
+
+$('draw').onclick = draw;
+enableSwipe($('card'));
+$('flip').onclick = flipCard;
+$('card').addEventListener('click', event => {
+  if (event.target.closest('button,a,details') || window.getSelection()?.toString()) return;
+  void flipCard(event);
+});
+$('edit-card').onclick = openEditor;
+$('close-edit').onclick = () => editor.close();
+editor.oncancel = event => { if (saving) event.preventDefault(); };
+editor.onclose = () => { $('edit-token').value = ''; };
+$('add-source').onclick = () => createSourceRow().focus();
+$('start-delete').onclick = () => confirmRemoval(true);
+$('cancel-delete').onclick = () => confirmRemoval(false);
+$('confirm-delete').onclick = () => changeCard('archive');
+editForm.onsubmit = event => {
+  event.preventDefault();
+  if ($('delete-confirm').hidden) void changeCard('update');
+};
+void initialize();

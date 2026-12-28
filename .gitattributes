@@ -7,4 +7,5 @@
 *.css text eol=lf
 *.html text eol=lf
 *.sql text eol=lf
+scf_bootstrap text eol=lf
 *.png binary

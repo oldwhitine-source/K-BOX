@@ -2,6 +2,25 @@
 
 以简洁的玻璃卡片，在碎片时间发现一个有趣、易懂的小知识。
 
+## 回到全页翻卡特效版
+
+标签 `jsh-027` 保存了双面问答、手机拖动、全页背景特效、个人盒、投稿和批量审核。之后的实验可以在新分支进行。需要对比或从这里重新开发时，在仓库根目录运行以下命令。它会另外打开一份代码，保留当前目录里的实验进度。
+
+```sh
+git fetch origin --tags
+git worktree add -b restore/jsh-027 ../K-BOX-jsh-027 jsh-027
+```
+
+打开新目录后，按下方说明启动本地服务。若需恢复线上版本，可从仓库根目录导出当时的 CloudBase 程序包，再使用原环境配置部署并验证。
+
+```sh
+git archive --format=zip --output=../K-BOX-jsh-027.zip jsh-027 scf_bootstrap cloudbase/index.mjs cloudbase/personal-box.mjs cloudbase/store.mjs content/local-db.mjs content/schema.sql content/service.mjs prototype/app.js prototype/import-guide.html prototype/index.html prototype/manage.html prototype/manage.js prototype/my-box.css prototype/my-box.html prototype/my-box.js prototype/style.css
+```
+
+取回代码和导出程序包都不会自动更改线上站点。标签不含云端卡片、图片、投稿数据、口令或环境配置。重新部署前应核对现有数据库结构与该版本的兼容性。
+
+项目流程和文档入口见[项目手册](docs/项目手册.md)。新需求可复制[迭代任务模板](docs/迭代任务模板.md)。线上入口和数据流向见[架构地图](docs/架构地图.md)。
+
 ## 本地运行
 
 安装 Node.js 22.13 或更高版本后，在本目录运行：
@@ -23,10 +42,11 @@ node tools/build-cloud.mjs
 
 ## 当前功能
 
-- 三个知识分类和 9 张演示卡片。
-- 首张 Logo 卡背揭晓，后续抽卡直接展示内容；点击位置驱动轻微倾斜。
+- 按领域或随机抽取公开知识卡片。
+- 每张卡先显示问题，点击卡面可在问题与答案之间翻转。切换领域或再抽一张时从问题面开始。
+- 手机左右慢拖或快扫可翻面，短拖松手会回弹。成功翻面后，随机特效从卡片背后向整页留白扩散。详见 [翻卡验收](prototype/README.md#翻卡验收)。
 - 独立内容库、共享口令投稿、管理员审核、修订历史与内容快照导出。
-- 演示内容尚未逐条核验；当前以电脑端体验为主。
+- 个人盒支持跨设备同步、紧凑列表、批量管理和 GPT 卡片附图。
 
 ## 目录
 
@@ -41,17 +61,19 @@ node tools/build-cloud.mjs
 
 ## Git 与网站关系
 
-本目录是 2026-12-03 从原见识盒项目整理的独立 Git 工作副本，未关联 GitHub 远程仓库。原项目及部署仓库保留，两份文件不会自动同步。后续要维护这个 Git 项目，请在编辑器或 Codex 中打开本目录。
+本目录是 2026-12-03 从原见识盒项目整理的 Git 工作副本，日常维护从本目录开始。仓库已配置 `origin`。原项目及历史部署仓库保留，独立存放。
 
-cloud/.openai/hosting.json 保留现有网站标识，它不是口令。不要在未确认目标站点的情况下部署；本地 build 本身不会更新线上站点。线上数据库与本地数据库分离，本地新生成的口令不能管理现有线上站点。此副本没有复制线上口令。
+CloudBase 为主站。`cloud/.openai/hosting.json` 是历史 Sites 配置，`npm run build` 生成旧 Worker。开发与线上环境各自使用对应的数据库和口令。私有文件的管理方式见[项目手册](docs/项目手册.md#开发和发布核对)。
 
 上传 GitHub 时使用本项目根目录，不要把 content/private、环境文件或数据库加入版本控制。项目未指定开源许可证；是否公开及采用哪种许可证由项目负责人决定。
 
 完整内容更新流程见《内容更新方案.md》。历史文档中的旧状态以最新工作日志为准。
 
-已提供 package.json，安装 npm 的环境也可使用 npm start、npm test 和 npm run build。当前环境未检测到 npm，使用上面的 Node 命令即可。
+也可以使用 `npm start` 和 `npm test` 启动本地服务和运行内容回归。
 
 
 ## 跨对话整理与投稿
 
 将 [跨对话知识卡片投稿标准](docs/跨对话知识卡片投稿标准.md) 和材料一起上传到新的 GPT 对话。文档包含编辑标准、来源定位、字段限制、接口和可复制提示词。没有 HTTP 写入工具的对话交付 JSON，由用户粘贴到投稿页面。仅提交待审草稿，不自动发布。
+
+日常投稿与审核使用 CloudBase。维护命令 node tools/remote-library.mjs 默认访问该站点。个人笔记、照片与 GPT 链接导入请使用同站点的 /my-box，数据仍按个人盒权限管理。旧站可导出的公共库及待审历史保存在私有迁移快照中。

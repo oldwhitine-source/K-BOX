@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>见识盒 · 抽知识卡</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/glass.css">
+  <script src="/glass.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body class="draw-page">
@@ -13,7 +15,7 @@
     <a class="brand" href="/" aria-label="见识盒首页">
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Zm0 14L3 9m13 7L29 9M16 16v14"/></svg>见识盒
     </a>
-    <a class="nav-link" href="/my-box">我的盒</a>
+    <a class="glass nav-link" href="/my-box"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v12H3zM2 4h20v4H2zM9 12h6"/></svg>我的盒</a>
   </header>
   <main>
     <section class="intro">
@@ -28,7 +30,7 @@
         <div id="card-content" hidden>
           <div class="card-heading">
             <div class="meta"><i class="dot"></i><span id="category"></span><span aria-hidden="true">·</span><span id="difficulty"></span></div>
-            <button type="button" class="glass quiet-button" id="edit-card">编辑卡片</button>
+            <button type="button" class="glass quiet-button" id="edit-card"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2 2 0 0 0 0-2.8l-.7-.7a2 2 0 0 0-2.8 0l-12 12z"/></svg>编辑卡片</button>
           </div>
           <div aria-live="polite" aria-atomic="true" class="face">
             <h2 id="title"></h2>
@@ -51,7 +53,7 @@
       </article>
     </div>
     <div class="actions">
-      <button type="button" class="glass primary" id="draw" disabled>再抽一张</button>
+      <button type="button" class="glass primary" id="draw" disabled><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2c5 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 3.6-1.8 5-3.4m4-5.2C15.4 7.8 17 6 19 6h2m-3-3 3 3-3 3"/></svg>再抽一张</button>
       <div class="status" id="status" role="status"></div>
     </div>
   </main>

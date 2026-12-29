@@ -269,16 +269,9 @@ function backgroundScene(effect) {
   const rect = $('card').getBoundingClientRect();
   const box = {l: rect.left - page.left, r: rect.right - page.left, t: rect.top - top, b: rect.bottom - top};
   const accent = `rgb(${$('card').style.getPropertyValue('--accent')})`;
-  // Keep the white space immediately behind type and translucent buttons clear.
-  const masks = Array.from(document.querySelectorAll(
-    'header a, .intro > *, .filters button, #draw, #status'
-  ), node => node.getBoundingClientRect());
-  function protectContent() {
-    for (const m of masks) ctx.clearRect(m.left - page.left - 7, m.top - top - 7, m.width + 14, m.height + 14);
-    ctx.clearRect(box.l, box.t, rect.width, rect.height);
-  }
+  // The opaque card and translucent controls composite above the canvas.
   layer.replaceChildren(canvas);
-  return {canvas, ctx, box, width, height, accent, protectContent};
+  return {canvas, ctx, box, width, height, accent};
 }
 
 function drawRipples({ctx, box, width, height, accent}, time) {
@@ -401,7 +394,6 @@ function playFlipEffect() {
     scene.ctx.clearRect(0, 0, scene.width, scene.height);
     if (trails) drawTrails(scene.ctx, trails, effect, time);
     else drawRipples(scene, time);
-    scene.protectContent();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -795,7 +787,7 @@ async function initialize() {
       if (category.accent) {
         const dot = document.createElement('i');
         dot.className = 'dot';
-        dot.style.background = `rgb(${category.accent})`;
+        dot.style.backgroundColor = `rgb(${category.accent})`;
         button.append(dot);
       }
       button.append(category.name);

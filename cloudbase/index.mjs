@@ -38,7 +38,7 @@ const store = {
 };
 const secrets = {ADMIN_TOKEN:process.env.ADMIN_TOKEN, IMPORT_TOKEN:process.env.IMPORT_TOKEN};
 const routes = {
-  '/':'index.html', '/style.css':'style.css', '/app.js':'app.js',
+  '/':'index.html', '/style.css':'style.css', '/app.js':'app.js','/glass.js':'glass.js','/glass.css':'glass.css',
   '/my-box':'my-box.html', '/my-box.css':'my-box.css', '/my-box.js':'my-box.js',
   '/import':'manage.html', '/admin':'manage.html', '/manage.js':'manage.js',
   '/import-guide':'import-guide.html'

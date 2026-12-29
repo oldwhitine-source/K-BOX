@@ -1,0 +1,187 @@
+/* Keep the reading surface still. Only navigation and actions catch light. */
+:is(button, a).glass, .draw-page .filters {
+  --tint: rgba(250,251,253,.63);
+  --rim: rgba(48,56,70,.22);
+  --highlight: rgba(255,255,255,.94);
+  --depth: rgba(44,52,67,.075);
+  --contact: rgba(28,36,48,.09);
+  position: relative;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--rim);
+  background: linear-gradient(172deg, #fff9, transparent 52%, #fff6), var(--tint);
+  background-clip: padding-box;
+  box-shadow: inset 0 2px 2px #fff, inset 0 -3px 5px var(--depth),
+              0 1px 2px var(--contact), 0 6px 16px -6px var(--contact);
+  -webkit-backdrop-filter: saturate(155%) blur(12px);
+  backdrop-filter: saturate(155%) blur(12px);
+}
+
+/* A narrow, two-sided reflection around a clear center. */
+:is(button, a).glass::before, .draw-page .filters::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--highlight);
+  border-radius: inherit;
+  pointer-events: none;
+}
+@supports (mask-composite: exclude) or (-webkit-mask-composite: xor) {
+  :is(button, a).glass::before, .draw-page .filters::before {
+    inset: -1px;
+    padding: 2px;
+    border: none;
+    background: linear-gradient(152deg, var(--highlight) 4%, transparent 26% 70%, var(--highlight)),
+                linear-gradient(5deg, transparent 8%, var(--highlight) 35%, transparent 56% 77%, var(--highlight));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+  :is(button,a).glass.lit::before {
+    background: radial-gradient(76px 42px at var(--light-x) var(--light-y),
+                                white, #ffffffc9 50%, transparent),
+                linear-gradient(150deg, #ffffff27, var(--highlight), transparent);
+  }
+}
+:is(button,a).glass {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: scale .37s cubic-bezier(.2,1.8,.36,1), background-color .18s, box-shadow .2s;
+}
+:is(button,a).glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(60px 36px at var(--light-x,50%) var(--light-y,20%),
+                              #fff3, transparent 90%);
+  box-shadow: inset 0 0 0 1px var(--highlight), inset 0 0 9px #91a2bd40;
+  opacity: 0;
+  transition: opacity .36s;
+}
+.glass .control-icon {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  pointer-events: none;
+}
+header a.glass.nav-link, header a.glass.nav-link:hover {
+  padding: 0 16px;
+  font-size: 14px;
+  text-decoration: none;
+  color: #21242a;
+}
+#edit-card { font-size: 13px; padding: 0 14px; }
+#edit-card .control-icon { width: 15px; height: 15px; }
+/* Avoid giving every row in a long personal collection a blur layer. */
+.personal-card button.glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  font-size: 14px;
+  box-shadow: inset 0 1px 1px white, 0 1px 3px #2025300c;
+}
+button.glass.primary {
+  --highlight: rgba(255,255,255,.48);
+  --contact: rgba(14,18,26,.19);
+  color: white;
+  border-color: #17191e;
+  background: linear-gradient(165deg, #ffffff30, transparent 44%, #ffffff0c 80%, #ffffff25),
+              rgba(15,16,19,.95);
+  box-shadow: inset 0 1px 2px #ffffff60, inset 0 -2px 3px #ffffff26,
+              0 2px 3px var(--contact), 0 8px 20px -7px var(--contact);
+}
+#draw { min-width: 186px; height: 52px; gap: 10px; font-size: 15px; font-weight: 500; }
+#draw .control-icon { width: 19px; height: 19px; }
+
+/* One shared shell keeps the filters at the same visual level. */
+.draw-page .filters {
+  margin-inline: auto;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 28px;
+}
+.draw-page .filters:empty { visibility: hidden; }
+.draw-page .filters button.glass {
+  padding: 0 15px;
+  gap: 6px;
+  color: #43464c;
+  font-size: 14px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transform: none;
+}
+.filters button.glass:not(.selected)::before { display: none; }
+.draw-page .filters button.selected, .manage-toolbar button.glass[aria-pressed=true] {
+  color: #0c0e12;
+  font-weight: 550;
+  background: linear-gradient(160deg, #dfe1e5cc, #ededefcc);
+  box-shadow: inset 0 1px 3px #32394314, 0 1px 1px #fff;
+}
+.filters .dot, .meta .dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  background-image: radial-gradient(circle at 32% 24%, #fff, transparent 40%);
+  box-shadow: inset 0 -1px 1px #0002, 0 1px 2px #0001;
+}
+@media (max-width: 780px) {
+  .draw-page .filters {
+    width: min(100%, 460px);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-block: 22px 18px;
+  }
+  .draw-page .filters button.glass { padding: 0 2px; font-size: clamp(12px, 3.4vw, 14px); gap: 5px; }
+  .draw-page main { padding-top: 26px; }
+  .draw-page .actions { margin-top: 20px; }
+}
+@media (hover: hover) {
+  :is(button:enabled,a).glass:hover::after { opacity: .56; }
+  .draw-page .filters button:enabled:not(.selected):hover { background-color: #21283309; }
+}
+:is(button,a).glass:is(.lit,:active):not(:disabled) {
+  scale: .96;
+  transition-duration: .1s;
+  transition-timing-function: ease-out;
+}
+:is(button,a).glass:is(.lit,:active,:focus-visible):not(:disabled)::after {
+  opacity: 1;
+  transition-duration: .055s;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(button,a).glass:is(.lit,:active):not(:disabled) { scale: none; }
+  :is(button,a).glass::after { transition: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :is(button,a).glass, .draw-page .filters {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    --tint: #f8f9fa;
+  }
+  button.glass.primary { background-color: #18191c; }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  :is(button,a).glass, .draw-page .filters {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    --tint: white;
+    --rim: currentColor;
+  }
+  button.glass.primary { background: #111; }
+  :is(button,a).glass::before, :is(button,a).glass::after, .draw-page .filters::before { display: none; }
+  .draw-page .filters button.selected, .manage-toolbar button.glass[aria-pressed=true] { border-color: currentColor; }
+}

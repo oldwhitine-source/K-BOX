@@ -53,7 +53,7 @@ function setCloud(value) {
   el('cloud-actions').hidden = !value;
   const drawLink = document.querySelector('header .back');
   drawLink.href = value ? '/?deck=mine' : '/';
-  drawLink.textContent = value ? '抽我的卡' : '去抽卡';
+  drawLink.querySelector('span').textContent = value ? '抽我的卡' : '去抽卡';
   el('storage-mode').textContent = value
     ? '云端卡片已加入你的「随便看看」，点「抽我的卡」只抽自己的卡。'
     : '当前显示本机卡片。登录后点「同步本机卡片」，就能在首页抽到它们。';

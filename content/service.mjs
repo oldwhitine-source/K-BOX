@@ -6,7 +6,7 @@ export function validateBatch(input,categories){
  return input.cards.map(raw=>{
   if(!raw||typeof raw!=='object')fail('卡片格式错误');
   const c={};
-  for(const [key,max] of Object.entries({id:80,cat:60,title:120,concept:80,body:1800,insight:300})){if(typeof raw[key]!=='string'||!raw[key].trim()||raw[key].length>max)fail(`${key} 缺失或超过 ${max} 字符`);c[key]=raw[key].trim();}
+  for(const [key,max] of Object.entries({id:80,cat:60,title:120,concept:80,body:1800,insight:raw.cat==='shared'?800:300})){if(typeof raw[key]!=='string'||!raw[key].trim()||raw[key].length>max)fail(`${key} 缺失或超过 ${max} 字符`);c[key]=raw[key].trim();}
   if(!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(c.id)||ids.has(c.id))fail('ID 仅允许小写字母、数字、横线，且批内不能重复');ids.add(c.id);
   if(!validCats.has(c.cat))fail(`未知分类：${c.cat}`);
   if(!Number.isInteger(raw.baseVersion)||raw.baseVersion<0)fail('baseVersion 必须是非负整数，新卡为 0');c.baseVersion=raw.baseVersion;

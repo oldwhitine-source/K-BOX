@@ -65,6 +65,20 @@ async function handle(incoming) {
   }
   const method = incoming.method;
   const reqHeaders = new Headers(incoming.headers);
+  if (method === 'GET' && route === '/api/public-photo') {
+    // Only serve a frozen, metadata-stripped public copy while its public
+    // card is live. Never proxy the personal photo API or accept a file path.
+    const id = url.searchParams.get('id') || '';
+    const missing = () => new Response('Not found', {status:404});
+    if (!/^share-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) return missing();
+    const image = new URL('../published-images/' + id + '.jpg', import.meta.url);
+    if (!fs.existsSync(image)) return missing();
+    const record = await store.read();
+    const row = record && JSON.parse(record.payload).cards.find(item => item.id === id);
+    const card = row && JSON.parse(row.data);
+    if (card?.status !== 'published' || card.photoUrl !== '/api/public-photo?id=' + id) return missing();
+    return new Response(await fs.promises.readFile(image), {headers:{'Content-Type':'image/jpeg'}});
+  }
   if (route === '/api/personal-box' || route.startsWith('/api/personal-box/')) {
     const chunks = [];
     let size = 0;

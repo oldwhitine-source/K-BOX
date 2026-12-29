@@ -9,7 +9,8 @@ const seen = new Set();
 let cards = [];
 let categories = [];
 const mine = '@mine';
-let selected = new URLSearchParams(location.search).get('deck') === 'mine' ? mine : 'all';
+const deck = new URLSearchParams(location.search).get('deck');
+let selected = deck === 'mine' ? mine : deck === 'shared' ? 'shared' : 'all';
 let cloudState = 'guest';
 let publicFailed = false;
 let current = null;
@@ -56,9 +57,11 @@ function render(card) {
   $('insight').hidden = !card.insight;
   $('source').hidden = Boolean(card.personal);
   const photo = $('my-photo');
-  photo.hidden = !card.personal?.photoUrl;
+  const imageUrl = card.personal?.photoUrl || (card.photoUrl === '/api/public-photo?id=' + card.id && card.photoUrl);
+  photo.hidden = !imageUrl;
+  photo.alt = card.personal ? '我的卡片附图' : '公开分享附图';
   if (photo.hidden) photo.removeAttribute('src');
-  else photo.src = card.personal.photoUrl;
+  else photo.src = imageUrl;
   $('source-text').textContent = card.verification === 'verified' ? '已人工核验' : '尚未核验事实';
   $('source-links').replaceChildren();
   for (const source of card.sources || []) {
@@ -105,7 +108,13 @@ function showFace(answer) {
 
 function prepare() {
   let pool = cards.filter(card => selected === 'all' || card.cat === selected);
-  if (!pool.length && cards.length && selected !== mine) {
+  if (selected === 'all' && cloudState === 'connected') {
+    // Prefer the editable private original in mixed draws. The public
+    // collection is always accessible through its own filter.
+    const questions = new Set(cards.filter(c => c.personal).map(c => c.title));
+    pool = pool.filter(c => c.cat !== 'shared' || !questions.has(c.title));
+  }
+  if (!pool.length && cards.length && selected !== mine && selected !== 'shared') {
     selected = 'all';
     pool = cards;
   }
@@ -601,6 +610,7 @@ function openEditor() {
     $('personal-title').focus();
     return;
   }
+  $('edit-insight').maxLength = current.cat === 'shared' ? 800 : 300;
   for (const key of editFields) $('edit-' + key).value = current[key] || '';
   $('edit-tags').value = (current.tags || []).join('，');
   $('edit-sources').replaceChildren();
@@ -800,7 +810,7 @@ async function initialize() {
           return;
         }
         selected = category.id;
-        history.replaceState(null, '', selected === mine ? '/?deck=mine' : '/');
+        history.replaceState(null, '', selected === mine ? '/?deck=mine' : selected === 'shared' ? '/?deck=shared' : '/');
         updateDeckInfo();
         void draw();
       };

@@ -218,16 +218,10 @@ function backgroundScene(effect) {
   const rect = $('card').getBoundingClientRect();
   const box = {l: rect.left - page.left, r: rect.right - page.left, t: rect.top - top, b: rect.bottom - top};
   const accent = pick(inks.filter(color => color !== lastInk));
-  // Keep the white space immediately behind type and translucent buttons clear.
-  const masks = Array.from(document.querySelectorAll(
-    'header a, header label, .intro > *, .filters button, #draw, #status'
-  ), node => node.getBoundingClientRect());
-  function protectContent() {
-    for (const m of masks) ctx.clearRect(m.left - page.left - 7, m.top - top - 7, m.width + 14, m.height + 14);
-    ctx.clearRect(box.l, box.t, rect.width, rect.height);
-  }
+  // Let the browser composite the actual glyphs, SVG strokes and rounded
+  // surfaces above the canvas. Their bounding boxes include transparent space.
   layer.replaceChildren(canvas);
-  return {canvas, ctx, box, width, height, accent, protectContent};
+  return {canvas, ctx, box, width, height, accent};
 }
 
 // One ink per burst. Only the confetti rotates through the palette.
@@ -376,7 +370,6 @@ function playFlipEffect() {
     scene.ctx.clearRect(0, 0, scene.width, scene.height);
     if (trails) drawTrails(scene.ctx, trails, effect, time);
     else drawRipples(scene, time);
-    scene.protectContent();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

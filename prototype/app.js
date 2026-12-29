@@ -217,19 +217,156 @@ function backgroundScene(effect) {
   ctx.lineJoin = ctx.lineCap = 'round';
   const rect = $('card').getBoundingClientRect();
   const box = {l: rect.left - page.left, r: rect.right - page.left, t: rect.top - top, b: rect.bottom - top};
-  const accent = pick(inks.filter(color => color !== lastInk));
+  const accent = '#000';
+  const quietZones = ['tide', 'screen', 'orbit', 'rays'].includes(effect)
+    ? Array.from(document.querySelectorAll('header a, header label span, .intro > *, #status'), node => {
+        const r = node.getBoundingClientRect();
+        return {x: r.left - page.left + r.width / 2, y: r.top - top + r.height / 2,
+          rx: r.width * .82 + 12, ry: r.height * 1.35 + 6};
+      }) : [];
   // Let the browser composite the actual glyphs, SVG strokes and rounded
   // surfaces above the canvas. Their bounding boxes include transparent space.
   layer.replaceChildren(canvas);
-  return {canvas, ctx, box, width, height, accent};
+  return {canvas, ctx, box, width, height, accent, quietZones};
 }
 
-// One ink per burst. Only the confetti rotates through the palette.
-const inks = ['#3156ff', '#ff512c', '#7838ed', '#00a780', '#ec3275'];
-const effects = ['ripple', 'ribbon', 'pixel', 'bolt'];
-const pick = list => list[Math.floor(Math.random() * list.length)];
+// Dense patterns keep their silhouette and black pigment but use less ink
+// near small type. Never cut rectangular holes or paint white over the print.
+function softenPrint({ctx, quietZones}) {
+  if (!quietZones.length) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  for (const {x, y, rx, ry} of quietZones) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(rx, ry);
+    const fade = ctx.createRadialGradient(0, 0, .57, 0, 0, 1);
+    fade.addColorStop(0, 'rgba(0,0,0,.84)');
+    fade.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+const ribbonColors = ['#3156ff', '#ff512c', '#7838ed', '#00a780', '#ec3275', '#ffc223'];
+const prints = {
+  ripple: drawRipples, rays: drawRays, screen: drawScreen,
+  orbit: drawOrbit, tide: drawTide
+};
+const blackEffects = [...Object.keys(prints), 'pixel', 'bolt', 'flare'];
+const remaining = [];
 let lastEffect;
-let lastInk;
+
+function nextEffect(requested) {
+  if (requested === 'ribbon' || blackEffects.includes(requested)) return requested;
+  if (lastEffect !== 'ribbon' && Math.random() < .05) return 'ribbon';
+  // Draw without replacement. The rare confetti doesn't consume a print.
+  if (remaining.length === 1 && remaining[0] === lastEffect) remaining.pop();
+  if (!remaining.length) remaining.push(...blackEffects);
+  const options = remaining.filter(name => name !== lastEffect);
+  const pool = options.length ? options : remaining;
+  const effect = pool[Math.floor(Math.random() * pool.length)];
+  remaining.splice(remaining.indexOf(effect), 1);
+  return effect;
+}
+
+// The card hides the vanishing point. Keep it in its visible part on tall answers.
+function centerPrint({ctx, box, height}) {
+  ctx.translate((box.l + box.r) / 2, (Math.max(0, box.t) + Math.min(height, box.b)) / 2);
+}
+
+function drawRays(scene, time) {
+  const {ctx, width, height} = scene;
+  centerPrint(scene);
+  const count = width < 540 ? 84 : 132;
+  const reach = 1 - (1 - time) ** 4;
+  ctx.scale(width / 2, height / 2);
+  ctx.rotate(.09 * reach);
+  ctx.beginPath();
+  for (let i = 0; i < count; i++) {
+    const widthAtTip = i % 7 === 0 ? .042 : i % 3 === 0 ? .016 : .005;
+    const inner = .28 + .49 * Math.sin(i * 37) ** 2 + time ** 4;
+    const outer = reach * (1.18 + .55 * Math.cos(i * 11) ** 2);
+    if (outer > inner) {
+      ctx.moveTo(inner, 0);
+      ctx.lineTo(outer, -widthAtTip);
+      ctx.lineTo(outer, widthAtTip);
+    }
+    ctx.rotate(2 * Math.PI / count);
+  }
+  ctx.fill();
+}
+
+function drawScreen({ctx, box, width, height}, time) {
+  // A travelling band of halftone dots, staggered like an offset print.
+  const step = Math.max(13, Math.round(width / 53));
+  const wave = 1.32 * (1 - (1 - time) ** 1.7);
+  ctx.beginPath();
+  for (let y = 0, row = 0; y < height + step; y += step, row++) {
+    const dy = Math.max(0, (box.t - y) / Math.max(1, box.t), (y - box.b) / Math.max(1, height - box.b));
+    for (let x = row % 2 ? step / 2 : 0; x < width + step; x += step) {
+      const dx = Math.max(0, (box.l - x) / Math.max(1, box.l), (x - box.r) / Math.max(1, width - box.r));
+      if (!dx && !dy) continue;
+      const delta = (Math.hypot(dx, dy) - wave) * 2;
+      const radius = step * .48 * Math.max(0, 1 - delta * delta) ** 2;
+      if (radius < .45) continue;
+      ctx.moveTo(x + radius, y);
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+    }
+  }
+  ctx.fill();
+}
+
+function drawOrbit(scene, time) {
+  const {ctx, width, height} = scene;
+  centerPrint(scene);
+  const rise = 1 - (1 - time) ** 3;
+  const scale = .52 + rise * .56;
+  const unit = Math.min(width, height) / 570;
+  // A tilted wire sculpture. Each satellite stays on its own ellipse.
+  for (let i = 0; i < 13; i++) {
+    const a = width * scale * (.54 + .06 * Math.sin(i * .42));
+    const b = height * scale * (.26 + i * .014);
+    const tilt = (i - 6) * .115 + (rise - .65) * 1.3;
+    ctx.save();
+    ctx.rotate(tilt);
+    ctx.lineWidth = Math.max(1, unit * (i % 5 ? 1.4 : 5));
+    ctx.beginPath();
+    ctx.ellipse(0, 0, a, b, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (i % 2 === 0) {
+      const angle = i * 2.4 + rise * 4;
+      ctx.beginPath();
+      ctx.arc(a * Math.cos(angle), b * Math.sin(angle), unit * (i % 4 ? 10 : 17), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawTide({ctx, width, height, box}, time) {
+  const unit = Math.min(width, height);
+  const sweep = 1 - (1 - time) ** 2;
+  for (const sign of [-1, 1]) {
+    const gap = sign < 0 ? box.t : height - box.b;
+    if (gap <= 0) continue;
+    const edge = sign < 0 ? box.t : box.b;
+    for (let i = 0; i < 19; i++) {
+      const band = i / 18;
+      ctx.beginPath();
+      ctx.lineWidth = Math.max(1, unit * (.002 + .009 * Math.sin(band * Math.PI) ** 3));
+      for (let x = -8; x <= width + 8; x += 5) {
+        const phase = x / width * 7 + sign * sweep * 4;
+        const swell = .19 * Math.sin(phase + band * 1.9) + .07 * Math.cos(2 * phase - band);
+        const y = edge + sign * gap * (sweep * 1.14 + band * .75 - .52 + swell);
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
+}
 
 function drawRipples({ctx, box, width, height, accent}, time) {
   const {l, r, t, b} = box;
@@ -265,7 +402,8 @@ function edgeTrails({box, width, height, accent}, effect) {
     if (gap <= 0) continue;
     const start = horizontal ? l : Math.max(0, t);
     const end = horizontal ? r : Math.min(height, b);
-    const count = effect === 'bolt' ? 4 : Math.min(30, Math.ceil((end - start) / 21));
+    const count = effect === 'bolt' ? 4 : effect === 'flare' ? 8 :
+      Math.min(40, Math.ceil((end - start) / (effect === 'ribbon' ? 14 : 21)));
     for (let i = 0; i < count; i++) {
       const u = (i + .15 + Math.random() * .7) / count;
       const at = start + (end - start) * u;
@@ -279,7 +417,7 @@ function edgeTrails({box, width, height, accent}, effect) {
       trails.push({
         x: horizontal ? at : edge, y: horizontal ? edge : at,
         dx, dy, size, angle: Math.atan2(dy, dx), delay: Math.random() * .16,
-        color: effect === 'ribbon' ? inks[i % inks.length] : accent,
+        color: effect === 'ribbon' ? ribbonColors[i % ribbonColors.length] : accent,
         variant: i % 3, direction: i % 2 ? 1 : -1
       });
     }
@@ -324,6 +462,23 @@ function drawTrails(ctx, trails, effect, time) {
     ctx.translate(x, y);
     if (effect === 'bolt') {
       drawBolt(ctx, trail, p);
+    } else if (effect === 'flare') {
+      const radius = size * (variant === 0 ? 3.6 : 1.55) * Math.sin(Math.PI * p) ** .7;
+      ctx.translate(dx * k, dy * k);
+      ctx.rotate(direction * (p - .5) * 1.35);
+      ctx.scale(radius * .78, radius);
+      ctx.beginPath();
+      ctx.moveTo(0, -1);
+      for (let arm = 0; arm < 4; arm++) {
+        ctx.bezierCurveTo(.08, -.21, .21, -.08, 1, 0);
+        ctx.rotate(Math.PI / 2);
+      }
+      ctx.fill();
+      if (variant === 0) {
+        ctx.beginPath();
+        ctx.arc(.88, -.62, .09, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (effect === 'pixel') {
       // Snap to a shared grid so the burst reads as blocks, not dots.
       const grid = size < 10 ? 7 : 12;
@@ -353,23 +508,29 @@ function drawTrails(ctx, trails, effect, time) {
 
 function playFlipEffect() {
   const requested = $('preview-effect')?.value;
-  const effect = effects.includes(requested) ? requested : pick(effects.filter(name => name !== lastEffect));
+  const effect = nextEffect(requested);
   const scene = backgroundScene(effect);
   if (!scene) return;
   lastEffect = effect;
-  if (effect !== 'ribbon') lastInk = scene.accent;
-  const trails = effect === 'ripple' ? null : edgeTrails(scene, effect);
+  const print = prints[effect];
+  const trails = print ? null : edgeTrails(scene, effect);
+  const duration = effect === 'ribbon' ? 1550 : 1180;
   const start = performance.now();
   function frame(now) {
     if (!scene.canvas.isConnected) return;
-    const time = (now - start) / 1180;
+    const time = Math.max(0, (now - start) / duration);
     if (time >= 1 || reducedMotion.matches) {
       scene.canvas.remove();
       return;
     }
     scene.ctx.clearRect(0, 0, scene.width, scene.height);
-    if (trails) drawTrails(scene.ctx, trails, effect, time);
-    else drawRipples(scene, time);
+    scene.ctx.save();
+    scene.ctx.lineCap = 'butt';
+    scene.ctx.globalAlpha = Math.min(1, time * 9, (1 - time) * 3.4);
+    if (print) print(scene, time);
+    else drawTrails(scene.ctx, trails, effect, time);
+    scene.ctx.restore();
+    softenPrint(scene);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

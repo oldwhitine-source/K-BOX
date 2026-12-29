@@ -18,10 +18,19 @@ const page = read('prototype/index.html')
   .replace('<a class="nav-link" href="/my-box">我的盒</a>', `<label>
     <span>动效实验</span><select id="preview-effect" class="glass" aria-label="翻卡特效">
       <option value="">随机</option>
-      <option value="ripple">波纹</option>
-      <option value="pixel">像素</option>
-      <option value="bolt">闪电</option>
-      <option value="ribbon">彩条</option>
+      <optgroup label="黑白系列">
+        <option value="rays">放射</option>
+        <option value="screen">网点</option>
+        <option value="orbit">轨道</option>
+        <option value="tide">墨浪</option>
+        <option value="flare">星芒</option>
+        <option value="ripple">波纹</option>
+        <option value="pixel">像素</option>
+        <option value="bolt">闪电</option>
+      </optgroup>
+      <optgroup label="彩蛋">
+        <option value="ribbon">彩条</option>
+      </optgroup>
     </select>
   </label>`)
   .replace('抽一张知识卡，让几分钟多一点收获。', '点击或左右滑动翻卡，右上角可切换特效。')

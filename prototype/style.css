@@ -15,18 +15,24 @@
   overflow-x: clip;
   background: #fdfdfd;
 }
-.draw-page > header, .draw-page > main { position: relative; z-index: 1; }
+.draw-page > header, .draw-page > main { position: relative; }
 .draw-page .filters button:not(.selected), .draw-page #preview-effect {
   background-color: #fff;
 }
-.draw-page:has(#flip-effect canvas) :is(.intro p, .status, header label, .nav-link) {
+/* Invert just the ink of the lettering over black prints, never a text box.
+   The page is isolated, but header/main must share the canvas backdrop. */
+.draw-page:has(#flip-effect .ribbon) :is(.intro p, .status, header label, .nav-link) {
   color: #101114;
+}
+.draw-page:has(#flip-effect canvas:not(.ribbon)) :is(.intro h1, .intro p, .brand, .status, header label span, .nav-link) {
+  mix-blend-mode: difference;
+  color: white;
 }
 .draw-page .intro > *, .draw-page .status { width: fit-content; margin-inline: auto; }
 #flip-effect {
   position: absolute;
   inset: 0;
-  z-index: 0;
+  z-index: -1;
   overflow: hidden;
   pointer-events: none;
 }

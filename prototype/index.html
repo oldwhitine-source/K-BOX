@@ -22,7 +22,7 @@
       <h1>今天，开一点眼界。</h1>
       <p>抽一张知识卡，让几分钟多一点收获。</p>
     </section>
-    <nav class="filters" aria-label="知识领域"></nav>
+    <nav id="topics" class="filters" aria-label="知识领域"></nav>
     <p id="deck-note" role="status" hidden></p>
     <div class="stage">
       <div id="cast-shadow" aria-hidden="true"></div>
@@ -56,6 +56,7 @@
       <button type="button" class="glass primary" id="draw" disabled><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2c5 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 3.6-1.8 5-3.4m4-5.2C15.4 7.8 17 6 19 6h2m-3-3 3 3-3 3"/></svg>再抽一张</button>
       <div class="status" id="status" role="status"></div>
     </div>
+    <nav id="draw-modes" class="filters" aria-label="抽卡方式"></nav>
   </main>
   <dialog id="card-editor" aria-labelledby="edit-heading">
     <form id="edit-form">

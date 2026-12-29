@@ -777,8 +777,8 @@ async function initialize() {
     const [library, personal] = await Promise.all([loadPublic().catch(() => null), loadPersonal()]);
     publicFailed = !library;
     [cards, categories] = library || [[], []];
-    const nav = document.querySelector('.filters');
     for (const category of [{id: 'all', name: '随便看看'}, {id: mine, name: '只抽我的'}, ...categories]) {
+      const nav = category.id === 'all' || category.id === mine ? $('draw-modes') : $('topics');
       const button = document.createElement('button');
       if (category.id === mine) button.id = 'mine-filter';
       button.type = 'button';

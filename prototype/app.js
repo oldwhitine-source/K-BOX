@@ -125,12 +125,19 @@ function prepare() {
     if (!available.length) available = pool;
   }
   current = available[Math.floor(Math.random() * available.length)] || null;
+  const needsLogin = selected === mine && cloudState === 'guest';
+  $('mine-login').hidden = !needsLogin;
+  $('draw').hidden = needsLogin;
+  if (!needsLogin) {
+    $('mine-password').value = '';
+    $('mine-message').textContent = '';
+  }
   if (!current) {
     $('card-content').hidden = true;
     $('card').classList.remove('answer-side');
-    $('card-empty').hidden = false;
+    $('card-empty').hidden = needsLogin;
     $('card-empty').textContent = selected === mine
-      ? cloudState === 'connected' ? '云端盒还没有卡片。去「我的盒」新建或同步本机卡片。' : '请先连接你的云端盒。'
+      ? cloudState === 'connected' ? '云端盒还没有卡片。去「我的盒」新建或同步本机卡片。' : '暂时无法读取云端盒，请再点一次「只抽我的」重试。'
       : publicFailed ? '公共知识库读取失败，请刷新重试。' : '知识库暂时没有可抽取的卡片。';
     $('my-photo').removeAttribute('src');
     for (const key of ['title','concept','body','example','insight','difficulty','category']) $(key).textContent = '';
@@ -663,7 +670,8 @@ async function changeCard(action) {
     const result = await response.json();
     if (!response.ok) {
       if (personal && response.status === 401) {
-        location.replace('/my-box?draw=1');
+        $('edit-status').textContent = '登录已过期。请关闭编辑，点击「只抽我的」重新登录。';
+        refreshPending = true;
         return;
       }
       if (!personal && response.status === 401) {
@@ -707,13 +715,8 @@ function updateDeckInfo() {
   $('mine-filter').textContent = cloudState === 'connected' ? '只抽我的 · ' + count : '只抽我的';
   const note = $('deck-note');
   note.replaceChildren();
-  if (cloudState === 'failed') note.append('云端盒暂时无法连接，请稍后刷新。');
-  else if (cloudState === 'guest' && selected === mine) {
-    const login = document.createElement('a');
-    login.href = '/my-box?draw=1';
-    login.textContent = '登录我的云端盒';
-    note.append(login);
-  } else if (publicFailed && selected !== mine) note.append('公共库暂时不可用。');
+  if (cloudState === 'failed' && selected !== mine) note.append('云端盒暂时无法连接，请稍后刷新。');
+  else if (publicFailed && selected !== mine) note.append('公共库暂时不可用。');
   note.hidden = !note.childNodes.length;
 }
 
@@ -732,6 +735,53 @@ async function loadPublic() {
 const loadPersonal = () => readPersonalCards().catch(() => ({state: 'failed', cards: []}));
 let initialized = false;
 let refreshing = false;
+let loginAttempt = 0;
+
+$('mine-login').onsubmit = async event => {
+  event.preventDefault();
+  if (busy || selected !== mine || cloudState !== 'guest') return;
+  const field = $('mine-password');
+  const message = $('mine-message');
+  const password = field.value.trim();
+  if (!password) {
+    message.textContent = '请输入个人盒口令。';
+    return;
+  }
+  loginAttempt++;
+  busy = true;
+  $('mine-submit').disabled = true;
+  field.disabled = true;
+  updateControls();
+  message.textContent = '正在打开云端盒…';
+  try {
+    const response = await fetch('/api/personal-box/login', {
+      method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + password},
+      body: '{}', signal: AbortSignal.timeout(10000)
+    });
+    if (response.status === 401) {
+      message.textContent = '个人盒口令不正确，请重试。';
+      return;
+    }
+    if (!response.ok) throw new Error();
+    const personal = await readPersonalCards();
+    if (personal.state !== 'connected') {
+      message.textContent = '登录状态未保存，请允许此网站使用 Cookie 后重试。';
+      return;
+    }
+    applyPersonal(personal);
+    prepare();
+    keepCardInView();
+  } catch {
+    message.textContent = '连接失败，请稍后重试。';
+  } finally {
+    field.value = '';
+    field.disabled = false;
+    $('mine-submit').disabled = false;
+    busy = false;
+    updateControls();
+    if (!$('mine-login').hidden) field.focus();
+  }
+};
 
 // Keep the current face when returning from another tab. Drop deleted or
 // inaccessible cards instead of ever copying them to the public library.
@@ -742,8 +792,10 @@ async function refreshPersonal() {
     return;
   }
   refreshing = true;
+  const attempt = loginAttempt;
   try {
     const result = await loadPersonal();
+    if (attempt !== loginAttempt) return;
     if (busy || editor.open) {
       refreshPending = true;
       return;
@@ -793,10 +845,6 @@ async function initialize() {
       button.append(category.name);
       button.onclick = () => {
         if (busy || editor.open) return;
-        if (category.id === mine && cloudState === 'guest') {
-          location.assign('/my-box?draw=1');
-          return;
-        }
         if (selected === category.id) {
           if (selected === mine) void refreshPersonal();
           return;

@@ -49,6 +49,13 @@
           </button>
         </div>
         <p class="card-empty" id="card-empty">正在读取知识库…</p>
+        <form id="mine-login" method="post" hidden>
+          <label for="mine-password">只抽我的</label>
+          <p>输入个人盒口令，抽取你的云端卡片。</p>
+          <input id="mine-password" type="password" autocomplete="current-password" aria-label="个人盒口令" placeholder="个人盒口令" required>
+          <button class="glass primary" id="mine-submit" type="submit">登录并抽卡</button>
+          <div id="mine-message" role="status"></div>
+        </form>
         <div id="glint" aria-hidden="true"></div>
       </article>
     </div>

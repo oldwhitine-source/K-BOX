@@ -71,6 +71,13 @@
 }
 #card-content { display: flex; flex-direction: column; min-height: 286px; }
 .draw-page .meta { align-items: center; }
+.draw-page .card-heading .meta { flex-wrap: wrap; }
+#edit-card { flex-shrink: 0; }
+#my-photo { display: block; max-width: 100%; max-height: 280px; margin: 12px auto; border-radius: 12px; }
+#deck-note { font-size: 14px; text-align: center; color: #60636b; margin: -6px auto 20px; }
+#deck-note a { color: inherit; }
+#personal-fields { display: grid; gap: 12px; min-width: 0; padding: 0; margin: 0; border: 0; }
+#personal-fields small { color: #666; }
 .draw-page .meta .dot { background: rgb(var(--accent)); }
 .draw-page .face { display: grid; align-items: center; flex: 1; }
 .draw-page #title {

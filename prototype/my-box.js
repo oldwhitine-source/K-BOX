@@ -51,9 +51,12 @@ function setCloud(value) {
   el('cloud-summary').textContent = value ? '云端盒已连接' : '打开我的云端盒';
   el('cloud-login').hidden = value;
   el('cloud-actions').hidden = !value;
+  const drawLink = document.querySelector('header .back');
+  drawLink.href = value ? '/?deck=mine' : '/';
+  drawLink.textContent = value ? '抽我的卡' : '去抽卡';
   el('storage-mode').textContent = value
-    ? '当前显示云端卡片。保存后会同步，切回页面会刷新。'
-    : '当前显示本机卡片。打开云端盒后，可把本机卡片同步上去。';
+    ? '云端卡片已加入你的「随便看看」，点「抽我的卡」只抽自己的卡。'
+    : '当前显示本机卡片。登录后点「同步本机卡片」，就能在首页抽到它们。';
 }
 
 async function jpegBlob(image) {
@@ -646,6 +649,10 @@ el('cloud-login').onsubmit = async event => {
   busy = true;
   try {
     await cloudRequest('/login',{},password.value.trim());
+    if (new URLSearchParams(location.search).get('draw') === '1') {
+      location.replace('/?deck=mine');
+      return;
+    }
     setCloud(true);
     await refresh('已打开云端盒');
     el('cloud-status').textContent = '';
@@ -662,6 +669,7 @@ el('cloud-logout').onclick = async () => {
   busy = true;
   try {
     await cloudRequest('/logout',{});
+    try { localStorage.setItem('jianshi-box-logout', String(Date.now())); } catch {}
     setCloud(false);
     await refresh('已退出云端盒');
   } catch (error) { el('cloud-status').textContent = error.message; }
@@ -718,6 +726,10 @@ openDatabase().then(async database => {
     if (![401,404].includes(error.status)) el('cloud-status').textContent = error.message;
   }
   await refresh();
+  if (!cloud && new URLSearchParams(location.search).get('draw') === '1') {
+    el('cloud-panel').open = true;
+    el('cloud-password').focus();
+  }
   el('new-card').disabled = false;
   el('import-card').disabled = false;
   if (location.hash.startsWith('#card=')) await receiveCard(location.hash,true);

@@ -21,6 +21,7 @@
       <p>抽一张知识卡，让几分钟多一点收获。</p>
     </section>
     <nav class="filters" aria-label="知识领域"></nav>
+    <p id="deck-note" role="status" hidden></p>
     <div class="stage">
       <div id="cast-shadow" aria-hidden="true"></div>
       <article class="glass card" id="card" aria-busy="true">
@@ -34,6 +35,7 @@
             <section id="answer" hidden>
               <h2 id="concept"></h2>
               <p class="body" id="body"></p>
+              <img id="my-photo" alt="我的卡片附图" hidden>
               <p class="card-example" id="example" hidden></p>
               <blockquote id="insight"></blockquote>
               <details id="source"><summary>来源与核验</summary><p id="source-text"></p><ul id="source-links"></ul></details>
@@ -75,6 +77,13 @@
           <label>标签（用逗号隔开）<input id="edit-tags" maxlength="500"></label>
           <label>难度<select id="edit-difficulty"><option>入门</option><option>进阶</option></select></label>
         </details>
+      </fieldset>
+      <fieldset id="personal-fields" hidden disabled>
+        <label>问题或发现<input id="personal-title" maxlength="120" required></label>
+        <label>分类<input id="personal-category" maxlength="24"></label>
+        <label>一句话答案<textarea id="personal-answer" rows="3" maxlength="220"></textarea></label>
+        <label>我的理解或例子<textarea id="personal-note" rows="4" maxlength="800"></textarea></label>
+        <small>修改只同步到你的云端盒。附图可在「我的盒」里更换。</small>
       </fieldset>
       <label id="edit-access">管理员口令<input id="edit-token" type="password" autocomplete="off" spellcheck="false"></label>
       <p id="edit-status" role="status"></p>

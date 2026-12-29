@@ -8,7 +8,10 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const seen = new Set();
 let cards = [];
 let categories = [];
-let selected = 'all';
+const mine = '@mine';
+let selected = new URLSearchParams(location.search).get('deck') === 'mine' ? mine : 'all';
+let cloudState = 'guest';
+let publicFailed = false;
 let current = null;
 let busy = false;
 let saving = false;
@@ -16,13 +19,46 @@ const readCards = new Set();
 let showingAnswer = false;
 let adminToken = '';
 
+// Personal IDs and display fields stay separate from the public review format.
+function personalCard(row) {
+  return {
+    id: 'mine:' + row.id, cat: mine, personal: row, title: row.question,
+    difficulty: row.category || '未分类', body: row.answer || (!row.note && !row.photoUrl ? '还没写答案，点「编辑卡片」补充。' : ''),
+    insight: row.note
+  };
+}
+
+async function readPersonalCards() {
+  const result = [];
+  let after = '';
+  do {
+    const response = await fetch('/api/personal-box?page=1&after=' + encodeURIComponent(after), {
+      cache: 'no-store', signal: AbortSignal.timeout(10000)
+    });
+    if (response.status === 401 || response.status === 404) return {state: 'guest', cards: []};
+    if (!response.ok) throw new Error('云端盒暂时无法读取');
+    const page = await response.json();
+    result.push(...page.cards.map(personalCard));
+    after = page.next;
+  } while (after);
+  return {state: 'connected', cards: result};
+}
+
 function render(card) {
   const category = categories.find(item => item.id === card.cat);
-  $('category').textContent = category?.name || card.cat;
+  $('category').textContent = card.personal ? '我的盒' : category?.name || card.cat;
   for (const key of ['title', 'concept', 'body', 'example', 'insight', 'difficulty']) {
     $(key).textContent = card[key] || '';
   }
   $('example').hidden = !card.example;
+  $('concept').hidden = !card.concept;
+  $('body').hidden = !card.body;
+  $('insight').hidden = !card.insight;
+  $('source').hidden = Boolean(card.personal);
+  const photo = $('my-photo');
+  photo.hidden = !card.personal?.photoUrl;
+  if (photo.hidden) photo.removeAttribute('src');
+  else photo.src = card.personal.photoUrl;
   $('source-text').textContent = card.verification === 'verified' ? '已人工核验' : '尚未核验事实';
   $('source-links').replaceChildren();
   for (const source of card.sources || []) {
@@ -46,7 +82,7 @@ function updateControls() {
   const available = new Set(cards.map(card => card.cat));
   for (const button of document.querySelectorAll('.filters button')) {
     const category = button.dataset.category;
-    button.disabled = busy || (category !== 'all' && !available.has(category));
+    button.disabled = busy || (category !== 'all' && category !== mine && !available.has(category));
     button.classList.toggle('selected', category === selected);
     button.setAttribute('aria-pressed', String(category === selected));
   }
@@ -54,6 +90,7 @@ function updateControls() {
   $('edit-card').disabled = busy || !current;
   $('flip').setAttribute('aria-disabled', String(busy || !current));
   $('card').setAttribute('aria-busy', String(busy));
+  resumeRefresh();
 }
 
 function showFace(answer) {
@@ -68,7 +105,7 @@ function showFace(answer) {
 
 function prepare() {
   let pool = cards.filter(card => selected === 'all' || card.cat === selected);
-  if (!pool.length && cards.length) {
+  if (!pool.length && cards.length && selected !== mine) {
     selected = 'all';
     pool = cards;
   }
@@ -83,7 +120,12 @@ function prepare() {
     $('card-content').hidden = true;
     $('card').classList.remove('answer-side');
     $('card-empty').hidden = false;
-    $('card-empty').textContent = '知识库暂时没有可抽取的卡片。';
+    $('card-empty').textContent = selected === mine
+      ? cloudState === 'connected' ? '云端盒还没有卡片。去「我的盒」新建或同步本机卡片。' : '请先连接你的云端盒。'
+      : publicFailed ? '公共知识库读取失败，请刷新重试。' : '知识库暂时没有可抽取的卡片。';
+    $('my-photo').removeAttribute('src');
+    for (const key of ['title','concept','body','example','insight','difficulty','category']) $(key).textContent = '';
+    $('status').textContent = '';
     return;
   }
   seen.add(current.id);
@@ -530,7 +572,8 @@ function createSourceRow({title = '', url = ''} = {}) {
 }
 
 function confirmRemoval(value) {
-  $('edit-fields').hidden = value;
+  $('edit-fields').hidden = value || Boolean(current?.personal);
+  $('personal-fields').hidden = value || !current?.personal;
   $('edit-actions').hidden = value;
   $('delete-confirm').hidden = !value;
   if (editor.open) $(value ? 'cancel-delete' : 'start-delete').focus();
@@ -539,30 +582,54 @@ function confirmRemoval(value) {
 function openEditor() {
   if (busy || !current) return;
   $('flip-effect').replaceChildren();
+  const personal = current.personal;
+  $('edit-fields').disabled = Boolean(personal);
+  $('personal-fields').disabled = !personal;
+  $('edit-access').hidden = Boolean(personal || adminToken);
+  $('delete-description').textContent = personal
+    ? '这张卡会从你的云端盒和个人抽卡中删除。'
+    : '删除后，所有用户都抽不到这张卡。版本历史会保留。';
   confirmRemoval(false);
+  $('edit-token').value = '';
+  $('edit-status').textContent = '';
+  if (personal) {
+    $('personal-title').value = personal.question;
+    $('personal-category').value = personal.category;
+    $('personal-answer').value = personal.answer;
+    $('personal-note').value = personal.note;
+    editor.showModal();
+    $('personal-title').focus();
+    return;
+  }
   for (const key of editFields) $('edit-' + key).value = current[key] || '';
   $('edit-tags').value = (current.tags || []).join('，');
   $('edit-sources').replaceChildren();
   $('add-source').disabled = false;
   for (const source of current.sources || []) createSourceRow(source);
   $('edit-extra').open = false;
-  $('edit-access').hidden = Boolean(adminToken);
-  $('edit-token').value = '';
-  $('edit-status').textContent = '';
   editor.showModal();
   $('edit-title').focus();
 }
 
 async function changeCard(action) {
   if (saving || !editor.open || !current) return;
+  const personal = current.personal;
   const token = adminToken || $('edit-token').value.trim();
-  if (!token) {
+  if (!personal && !token) {
     $('edit-status').textContent = '请输入管理员口令。';
     $('edit-token').focus();
     return;
   }
-  const payload = {action, id: current.id, baseVersion: current.version};
-  if (action === 'update') {
+  const payload = personal
+    ? {action: action === 'archive' ? 'delete' : 'update', id: personal.id, revision: personal.revision}
+    : {action, id: current.id, baseVersion: current.version};
+  if (personal && action === 'update') {
+    // Omit photo so a text-only edit preserves the original attachment.
+    Object.assign(payload, {
+      question: $('personal-title').value.trim(), category: $('personal-category').value.trim(),
+      answer: $('personal-answer').value.trim(), note: $('personal-note').value.trim()
+    });
+  } else if (action === 'update') {
     payload.card = Object.fromEntries(editFields.map(key => [key, $('edit-' + key).value.trim()]));
     const tags = $('edit-tags').value;
     payload.card.tags = tags === (current.tags || []).join('，')
@@ -579,29 +646,38 @@ async function changeCard(action) {
   }
   saving = true;
   $('edit-fields').disabled = true;
+  $('personal-fields').disabled = true;
   $('edit-status').textContent = action === 'archive' ? '正在删除…' : '正在保存…';
   const controls = ['close-edit', 'start-delete', 'cancel-delete', 'confirm-delete', 'save-edit', 'edit-token'];
   controls.forEach(id => { $(id).disabled = true; });
   try {
-    const response = await fetch('/api/admin/card', {
+    const headers = {'Content-Type': 'application/json'};
+    if (!personal) headers.Authorization = 'Bearer ' + token;
+    const response = await fetch(personal ? '/api/personal-box' : '/api/admin/card', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token},
+      headers,
       body: JSON.stringify(payload)
     });
-    const saved = await response.json();
+    const result = await response.json();
     if (!response.ok) {
-      if (response.status === 401) {
+      if (personal && response.status === 401) {
+        location.replace('/my-box?draw=1');
+        return;
+      }
+      if (!personal && response.status === 401) {
         adminToken = '';
         $('edit-access').hidden = false;
         $('edit-token').value = '';
       }
-      $('edit-status').textContent = saved.error || '操作未完成，请重试。';
+      $('edit-status').textContent = result.error || '操作未完成，请重试。';
       return;
     }
-    adminToken = token;
+    if (!personal) adminToken = token;
+    const saved = personal ? personalCard(result) : result;
     if (action === 'archive') {
       cards = cards.filter(card => card.id !== saved.id);
       seen.delete(saved.id);
+      if (personal) updateDeckInfo();
       prepare();
     } else {
       cards = cards.map(card => card.id === saved.id ? saved : card);
@@ -617,9 +693,78 @@ async function changeCard(action) {
     $('edit-status').textContent = '连接中断，请刷新确认结果后再操作。';
   } finally {
     saving = false;
-    $('edit-fields').disabled = false;
+    $('edit-fields').disabled = Boolean(personal);
+    $('personal-fields').disabled = !personal;
     controls.forEach(id => { $(id).disabled = false; });
     if (!$('edit-access').hidden && !$('edit-token').value) $('edit-token').focus();
+  }
+}
+
+function updateDeckInfo() {
+  const count = cards.filter(card => card.personal).length;
+  $('mine-filter').textContent = cloudState === 'connected' ? '只抽我的 · ' + count : '只抽我的';
+  const note = $('deck-note');
+  note.replaceChildren();
+  if (cloudState === 'failed') note.append('云端盒暂时无法连接，请稍后刷新。');
+  else if (cloudState === 'guest' && selected === mine) {
+    const login = document.createElement('a');
+    login.href = '/my-box?draw=1';
+    login.textContent = '登录我的云端盒';
+    note.append(login);
+  } else if (publicFailed && selected !== mine) note.append('公共库暂时不可用。');
+  note.hidden = !note.childNodes.length;
+}
+
+function applyPersonal(result) {
+  cloudState = result.state;
+  cards = cards.filter(card => !card.personal).concat(result.cards);
+  updateDeckInfo();
+}
+
+async function loadPublic() {
+  const responses = await Promise.all([fetch('/api/cards'), fetch('/api/categories')]);
+  if (responses.some(response => !response.ok)) throw new Error('读取失败');
+  return Promise.all(responses.map(response => response.json()));
+}
+
+const loadPersonal = () => readPersonalCards().catch(() => ({state: 'failed', cards: []}));
+let initialized = false;
+let refreshing = false;
+
+// Keep the current face when returning from another tab. Drop deleted or
+// inaccessible cards instead of ever copying them to the public library.
+async function refreshPersonal() {
+  if (!initialized || refreshing || document.hidden) return;
+  if (busy || editor.open) {
+    refreshPending = true;
+    return;
+  }
+  refreshing = true;
+  try {
+    const result = await loadPersonal();
+    if (busy || editor.open) {
+      refreshPending = true;
+      return;
+    }
+    applyPersonal(result);
+    if (current?.personal) {
+      const latest = result.cards.find(card => card.id === current.id);
+      if (latest) {
+        current = latest;
+        render(current);
+      } else prepare();
+    } else if (!current) prepare();
+    updateControls();
+  } finally {
+    refreshing = false;
+  }
+}
+
+let refreshPending = false;
+function resumeRefresh() {
+  if (refreshPending && !busy && !editor.open) {
+    refreshPending = false;
+    void refreshPersonal();
   }
 }
 
@@ -627,12 +772,13 @@ async function initialize() {
   busy = true;
   updateControls();
   try {
-    const responses = await Promise.all([fetch('/api/cards'), fetch('/api/categories')]);
-    if (responses.some(response => !response.ok)) throw new Error('读取失败');
-    [cards, categories] = await Promise.all(responses.map(response => response.json()));
+    const [library, personal] = await Promise.all([loadPublic().catch(() => null), loadPersonal()]);
+    publicFailed = !library;
+    [cards, categories] = library || [[], []];
     const nav = document.querySelector('.filters');
-    for (const category of [{id: 'all', name: '随便看看'}, ...categories]) {
+    for (const category of [{id: 'all', name: '随便看看'}, {id: mine, name: '只抽我的'}, ...categories]) {
       const button = document.createElement('button');
+      if (category.id === mine) button.id = 'mine-filter';
       button.type = 'button';
       button.className = 'glass';
       button.dataset.category = category.id;
@@ -644,14 +790,26 @@ async function initialize() {
       }
       button.append(category.name);
       button.onclick = () => {
-        if (busy || selected === category.id) return;
+        if (busy || editor.open) return;
+        if (category.id === mine && cloudState === 'guest') {
+          location.assign('/my-box?draw=1');
+          return;
+        }
+        if (selected === category.id) {
+          if (selected === mine) void refreshPersonal();
+          return;
+        }
         selected = category.id;
+        history.replaceState(null, '', selected === mine ? '/?deck=mine' : '/');
+        updateDeckInfo();
         void draw();
       };
       nav.append(button);
     }
     $('edit-cat').replaceChildren(...categories.map(category => new Option(category.name, category.id)));
+    applyPersonal(personal);
     prepare();
+    initialized = true;
   } catch {
     $('card-empty').textContent = '知识库读取失败，请刷新重试。';
   } finally {
@@ -670,7 +828,17 @@ $('card').addEventListener('click', event => {
 $('edit-card').onclick = openEditor;
 $('close-edit').onclick = () => editor.close();
 editor.oncancel = event => { if (saving) event.preventDefault(); };
-editor.onclose = () => { $('edit-token').value = ''; };
+editor.onclose = () => {
+  $('edit-token').value = '';
+  for (const field of $('personal-fields').querySelectorAll('input,textarea')) field.value = '';
+  resumeRefresh();
+};
+document.addEventListener('visibilitychange', refreshPersonal);
+window.addEventListener('focus', refreshPersonal);
+window.addEventListener('pageshow', event => { if (event.persisted) void refreshPersonal(); });
+window.addEventListener('storage', event => {
+  if (event.key === 'jianshi-box-logout' && (current?.personal || cloudState === 'connected')) location.reload();
+});
 $('add-source').onclick = () => createSourceRow().focus();
 $('start-delete').onclick = () => confirmRemoval(true);
 $('cancel-delete').onclick = () => confirmRemoval(false);

@@ -81,6 +81,44 @@ function render(card) {
   $('card').style.setProperty('--accent', category?.accent || '145, 121, 181');
 }
 
+const picker = $('topic-picker');
+const topicToggle = $('topic-toggle');
+const topics = $('topics');
+
+function setTopicsOpen(open) {
+  topics.hidden = !open;
+  topicToggle.setAttribute('aria-expanded', String(open));
+}
+
+topicToggle.onclick = () => setTopicsOpen(topics.hidden);
+picker.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !topics.hidden) {
+    setTopicsOpen(false);
+    topicToggle.focus();
+  }
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  const options = [...topics.querySelectorAll('button:enabled')];
+  if (!options.length) return;
+  event.preventDefault();
+  setTopicsOpen(true);
+  const step = event.key === 'ArrowDown' ? 1 : -1;
+  const index = options.indexOf(document.activeElement);
+  const next = index < 0 ? (step > 0 ? 0 : options.length - 1) : (index + step + options.length) % options.length;
+  options[next].focus();
+});
+function dismissTopics(event) {
+  if (!topics.hidden && !picker.contains(event.target)) setTopicsOpen(false);
+}
+document.addEventListener('click', event => {
+  if (topics.hidden || picker.contains(event.target)) return;
+  // Tapping the card outside the list should dismiss it without turning the card.
+  if ($('card').contains(event.target) && !event.target.closest('button,a,input,details')) {
+    event.stopPropagation();
+  }
+  setTopicsOpen(false);
+}, true);
+document.addEventListener('focusin', dismissTopics);
+
 function updateControls() {
   const available = new Set(cards.map(card => card.cat));
   for (const button of document.querySelectorAll('.filters button')) {
@@ -89,6 +127,13 @@ function updateControls() {
     button.classList.toggle('selected', category === selected);
     button.setAttribute('aria-pressed', String(category === selected));
   }
+  const topic = categories.find(category => category.id === selected);
+  $('topic-label').textContent = topic?.name || '选择分类';
+  $('topic-dot').hidden = !topic?.accent;
+  if (topic?.accent) $('topic-dot').style.backgroundColor = `rgb(${topic.accent})`;
+  picker.hidden = initialized && !categories.length;
+  topicToggle.disabled = busy || !categories.length;
+  if (topicToggle.disabled) setTopicsOpen(false);
   $('draw').disabled = busy || !current;
   $('edit-card').disabled = busy || !current;
   $('flip').setAttribute('aria-disabled', String(busy || !current));
@@ -524,7 +569,7 @@ function enableSwipe(card) {
     if (!event.isPrimary) return;
     suppressClick = false;
     if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
-    if (!current || busy || editor.open || event.target.closest('button:not(#flip),a,details')) return;
+    if (!current || busy || editor.open || !topics.hidden || event.target.closest('button:not(#flip),a,details')) return;
     drag = {
       id: event.pointerId, x: event.clientX, y: event.clientY,
       button: event.target.closest('#flip'), samples: [], progress: 0
@@ -830,7 +875,7 @@ async function initialize() {
     publicFailed = !library;
     [cards, categories] = library || [[], []];
     for (const category of [{id: 'all', name: '随便看看'}, {id: mine, name: '只抽我的'}, ...categories]) {
-      const nav = category.id === 'all' || category.id === mine ? $('draw-modes') : $('topics');
+      const nav = category.id === 'all' || category.id === mine ? $('draw-modes') : topics;
       const button = document.createElement('button');
       if (category.id === mine) button.id = 'mine-filter';
       button.type = 'button';
@@ -845,14 +890,19 @@ async function initialize() {
       button.append(category.name);
       button.onclick = () => {
         if (busy || editor.open) return;
+        const restoreFocus = nav === topics && topics.contains(document.activeElement);
+        setTopicsOpen(false);
         if (selected === category.id) {
+          if (restoreFocus) topicToggle.focus({preventScroll: true});
           if (selected === mine) void refreshPersonal();
           return;
         }
         selected = category.id;
         history.replaceState(null, '', selected === mine ? '/?deck=mine' : selected === 'shared' ? '/?deck=shared' : '/');
         updateDeckInfo();
-        void draw();
+        void draw().then(() => {
+          if (restoreFocus && document.activeElement === document.body) topicToggle.focus({preventScroll: true});
+        });
       };
       nav.append(button);
     }

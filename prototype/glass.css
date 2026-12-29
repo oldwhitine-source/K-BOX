@@ -80,8 +80,22 @@ header a.glass.nav-link, header a.glass.nav-link:hover {
   text-decoration: none;
   color: #21242a;
 }
-#edit-card { font-size: 13px; padding: 0 14px; }
-#edit-card .control-icon { width: 15px; height: 15px; }
+#edit-card {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -9px;
+  color: #4d535c;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+#edit-card .control-icon { width: 19px; height: 19px; }
+#edit-card:is(:active, :focus-visible) { background: #1519250a; }
+@media (hover: hover) {
+  #edit-card:hover { background: #1519250a; color: #111; }
+}
 /* Avoid giving every row in a long personal collection a blur layer. */
 .personal-card button.glass {
   -webkit-backdrop-filter: none;
@@ -131,12 +145,78 @@ button.glass.primary {
   background: linear-gradient(160deg, #dfe1e5cc, #ededefcc);
   box-shadow: inset 0 1px 3px #32394314, 0 1px 1px #fff;
 }
-.filters .dot, .meta .dot {
+.filters .dot, .meta .dot, #topic-dot {
   flex-shrink: 0;
   width: 8px;
   height: 8px;
   background-image: radial-gradient(circle at 32% 24%, #fff, transparent 40%);
   box-shadow: inset 0 -1px 1px #0002, 0 1px 2px #0001;
+}
+/* Match the question face instead of stacking a second reflective rim. */
+.draw-page :is(#topic-toggle, #topics, #draw-modes, .nav-link) {
+  background: var(--paper);
+  border-color: var(--paper-edge);
+  box-shadow: var(--paper-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.draw-page :is(#topic-toggle, #topics, #draw-modes, .nav-link)::before { display: none; }
+#topic-picker {
+  position: relative;
+  z-index: 2;
+  width: fit-content;
+  margin: 28px auto 22px;
+}
+#topic-toggle {
+  display: flex;
+  padding: 0 16px;
+  border-radius: 24px;
+  color: #363a41;
+  font-size: 13px;
+  gap: 8px;
+}
+#topic-toggle svg { width: 15px; height: 15px; }
+#topic-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+#topics {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 166px;
+  max-width: calc(100vw - 32px);
+  max-height: min(45vh, 300px);
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  border-radius: 20px;
+}
+#topics button.glass {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  outline-offset: -2px;
+}
+#topics button.glass.selected {
+  background: #eff0f2;
+  box-shadow: none;
+}
+#topics .selected::before { display: none; }
+#topics button.selected::after {
+  position: static;
+  margin-left: auto;
+  width: 6px;
+  height: 11px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  border-radius: 0;
+  transform: translateY(-1px) rotate(45deg);
+  background: none;
+  box-shadow: none;
+  opacity: 1;
 }
 .draw-page #draw-modes {
   display: grid;
@@ -175,28 +255,19 @@ button.glass.primary {
   #mine-login { margin-top: 4px; gap: 9px; }
 }
 @media (max-width: 780px) {
-  .draw-page #topics {
-    width: min(100%, 460px);
-    margin-block: 22px 18px;
-  }
-  .draw-page #topics button {
-    flex: 1 1 66px;
-    padding: 0 2px;
-    font-size: clamp(12px, 3.4vw, 14px);
-    gap: 4px;
-  }
+  #topic-picker { margin-block: 22px 18px; }
   .draw-page main { padding-block: 26px max(24px, env(safe-area-inset-bottom)); }
   .draw-page .actions { margin-top: 20px; }
 }
 @media (min-width: 781px) and (max-height: 830px) {
   .draw-page main { padding-block: 22px 24px; }
-  .draw-page #topics { margin-block: 18px; }
+  #topic-picker { margin-block: 18px; }
   .draw-page #card-content { min-height: 264px; }
   .draw-page .card { min-height: 304px; }
 }
 @media (max-height: 765px) {
   .draw-page main { padding-top: 16px; }
-  .draw-page #topics { margin-block: 16px; }
+  #topic-picker { margin-block: 16px; }
   .draw-page .card { min-height: 276px; }
   .draw-page #card-content { min-height: 236px; }
   .draw-page .actions { margin-top: 16px; }
@@ -239,6 +310,7 @@ button.glass.primary {
   button.glass.primary { background-color: #18191c; }
 }
 @media (prefers-contrast: more), (forced-colors: active) {
+  .draw-page { --paper-edge: currentColor; }
   :is(button,a).glass, .draw-page .filters {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

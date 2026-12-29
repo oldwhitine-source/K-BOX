@@ -22,7 +22,14 @@
       <h1>今天，开一点眼界。</h1>
       <p>抽一张知识卡，让几分钟多一点收获。</p>
     </section>
-    <nav id="topics" class="filters" aria-label="知识领域"></nav>
+    <nav id="topic-picker" aria-label="知识分类">
+      <button id="topic-toggle" class="glass" type="button" aria-expanded="false" aria-controls="topics" disabled>
+        <i id="topic-dot" class="dot" hidden></i>
+        <span id="topic-label">选择分类</span>
+        <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div id="topics" class="filters" hidden></div>
+    </nav>
     <p id="deck-note" role="status" hidden></p>
     <div class="stage">
       <div id="cast-shadow" aria-hidden="true"></div>
@@ -30,7 +37,7 @@
         <div id="card-content" hidden>
           <div class="card-heading">
             <div class="meta"><i class="dot"></i><span id="category"></span><span aria-hidden="true">·</span><span id="difficulty"></span></div>
-            <button type="button" class="glass quiet-button" id="edit-card"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2 2 0 0 0 0-2.8l-.7-.7a2 2 0 0 0-2.8 0l-12 12z"/></svg>编辑卡片</button>
+            <button type="button" id="edit-card" aria-label="编辑卡片" title="编辑卡片"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2 2 0 0 0 0-2.8l-.7-.7a2 2 0 0 0-2.8 0l-12 12z"/></svg></button>
           </div>
           <div aria-live="polite" aria-atomic="true" class="face">
             <h2 id="title"></h2>
